@@ -81,7 +81,10 @@ local function save(p,s)
    return db:UpdateAsync("pilot_"..p.UserId,function(old)
     if old and (old.Stamp or 0)>s.joined and old.Session~=s.id then return nil end
     record.Session=s.id
-    return record
+    -- Keep fields owned by newer routes on each UpdateAsync retry.
+    local merged=table.clone(old or {})
+    for k,v in record do merged[k]=v end
+    return merged
    end)
   end)
   if ok then ok=committed~=nil break end

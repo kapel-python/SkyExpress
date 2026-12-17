@@ -86,3 +86,15 @@ local checkpoint=p.Coins
 step(0,3,920)
 assert(p.Station==1 and p.Coins==checkpoint and root.Position.Z==-183)
 print("combo, clean, reset, persistence, duplicate rewards OK")
+
+-- Rolling back the map must not drop records or levels from later routes.
+players.PlayerRemoving.fire(p)
+data.pilot_1={Coins=412,Speed=17,Jump=18,Wins=6,Best=31,Best1800=84.2,BestAurora=42.3}
+players.PlayerAdded.fire(p)
+step(0,3,0)
+step(0,3,12)
+players.PlayerRemoving.fire(p)
+local saved=data.pilot_1
+assert(saved.Best1800==84.2 and saved.BestAurora==42.3,"lost newer course records")
+assert(saved.Speed==17 and saved.Jump==18 and saved.Coins>412 and saved.Best==31 and saved.Wins==6)
+print("Recovery build preserves new records and upgrades")
