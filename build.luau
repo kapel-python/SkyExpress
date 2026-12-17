@@ -35,9 +35,10 @@ new("LocalScript",hud,"Cockpit",{Source=fs.readFile("Client.luau")})
 new("LocalScript",hud,"Flight",{Source=fs.readFile("Flight.luau")})
 local parent=new("Model",w,"Небесный экспресс",{ModelStreamingMode=E.ModelStreamingMode.Persistent})
 local ink,white,mint,gold="1D295B","FFFEF8","3FFFD3","FFB32A"
+local course=R
 local function part(n,x,y,d,sx,sy,sz,c,solid,rot,shape,mat)
  return new("Part",parent,n,{Anchored=true,CanCollide=solid or false,CanTouch=false,CanQuery=solid or false,
- Size=V(sx,sy,sz),CFrame=CF(x,y+60,-d)*(rot or CF()),Color=C(c),Shape=E.PartType[shape or "Block"],
+ Size=V(sx,sy,sz),CFrame=CF(course.origin+x,y+60,-d)*(rot or CF()),Color=C(c),Shape=E.PartType[shape or "Block"],
  Material=E.Material[mat or "SmoothPlastic"],CastShadow=mat~="Neon",TopSurface=E.SurfaceType.Smooth,BottomSurface=E.SurfaceType.Smooth})
 end
 local function neon(x,y,d,sx,sy,sz,c,rot)
@@ -82,6 +83,7 @@ local function wings(x,y,d,s)
 end
 local function arch(d,i,c)
  local coat=({teal,"02B980","129FEC","FF5F4F","9A53ED","465DF9","FF8235","5941CC","B43DCA","F55C81","F28B19"})[i+1]
+ if course==R.aurora then coat=({"5745BD","1878AE","AF366A","148E90","7840B8","D46049"})[i+1] end
  local height=if i==0 then 16 else 19
  for _,k in sides do
   local x=k*17
@@ -106,7 +108,7 @@ local function arch(d,i,c)
  end
  part("Арка",0,height,d,31,4.75,4.6,coat)
  part("Рамка",0,height,d-1.95,29.3,4.5,1.2,white)
- local txt=if i==0 then "СТАРТ" elseif i==R.count then "ФИНИШ   •   МАЯК" else string.format("%02d",i).."   •   "..R.names[i+1]
+ local txt=if i==0 then "СТАРТ" elseif i==course.count then "ФИНИШ   •   "..(course==R and "МАЯК" or "АВРОРА") else string.format("%02d",i).."   •   "..course.names[i+1]
  sign(0,height,d-2.45,28.2,3.72,txt,white)
  neon(0,height-2.4,d,27,.3,2.6,c)
  wings(0,height+4.43,d-1.82,.94)
@@ -124,7 +126,7 @@ local function road(base,deck,c,idx)
  local d,l=base+(deck.from+deck.to)/2,deck.to-deck.from
  local wide=w==32
  local edge=wide and 1 or .42
- part("Полотно",x,y-1,d,w,2,l,roadColors[idx],true)
+ part("Полотно",x,y-1,d,w,2,l,if course==R then roadColors[idx] else ({"283F80","4B3068","174765","3F296A","4D3563"})[idx],true)
  part("Шасси",x,y-2.85,d,w*.84,1.7,l-.4,ink)
  for _,k in sides do
   local rim=x+k*(w/2-edge)
@@ -228,13 +230,14 @@ local function halo(x,y,d)
   neon(px,py,d-.51,2.18,.38,.16,j%3==0 and white or lemon,rot)
  end
 end
-local finish=R.count*R.length
-road(0,{from=-42,to=0,width=32,x=0,y=0},mint,1)
-road(finish,{from=0,to=50,width=32,x=0,y=0},gold,R.count)
 new("SpawnLocation",parent,"Отправление",{Size=V(8,1,8),Anchored=true,Neutral=true,Duration=0,Transparency=1,CFrame=CF(0,59.5,-R.start)})
+local function track()
+local finish=course.count*R.length
+road(0,{from=-42,to=0,width=32,x=0,y=0},mint,1)
+road(finish,{from=0,to=50,width=32,x=0,y=0},gold,course.count)
 arch(0,0,mint)
-for i,stage in R.stages do
- local base,c=(i-1)*R.length,R.colors[i]
+for i,stage in course.stages do
+ local base,c=(i-1)*R.length,course.colors[i]
  for _,deck in stage.decks do road(base,deck,c,i) end
  local section=1
  for _,b in ipairs(stage) do
@@ -244,7 +247,7 @@ for i,stage in R.stages do
    section+=1
    landing(stage.decks[section],base+stage.decks[section].from)
    if stage.rings then
-    local spark=R.items[(i-1)*14+b.at/12]
+    local spark=course.items[(i-1)*14+b.at/12]
     halo(spark.x,spark.y,base+b.at)
    end
   else
@@ -265,8 +268,8 @@ for i,stage in R.stages do
  end
  arch(base+R.length,i,c)
 end
-for j,d in R.boosts do
- local x=R.boostX(j)
+for j,d in course.boosts do
+ local x=course.boostX(j)
  part("Разгон",x,.04,d,8,.08,10,ink)
  part("Турбина",x,.09,d,7.4,.08,9.4,"058BA8")
  for _,k in sides do
@@ -274,13 +277,21 @@ for j,d in R.boosts do
   for h=-1,1 do neon(x+k*1.35,.17,d+h*2.74,3.68,.1,1.08,mint,A(0,-k*.53,0)) end
  end
 end
+end
+track()
 require("./scenery")(part,orb,pillar,disk,neon,wings,new,parent)
+local platform=require("./platform")
+platform(part,neon,new,parent,1)
+course=R.aurora
+track()
+platform(part,neon,new,parent,2)
+require("./aurora")(part,orb,pillar,disk,neon,wings,sign)
 -- Keep the spawn area, all collision surfaces, interaction points and
 -- animation pivots resident, even during long checkpoint teleports.
 -- Only distant non-interactive scenery is eligible for spatial streaming.
 local scenery=new("Folder",w,"Дальний план")
 for _,obj in parent:GetChildren() do
- if obj:IsA("BasePart") and not obj.CanCollide and obj.CFrame.Position.Z < -60 then
+ if obj:IsA("BasePart") and not obj.CanCollide and (obj.CFrame.Position.Z < -60 or obj.Name=="Облачный вал") then
   obj.Parent=scenery
  end
 end

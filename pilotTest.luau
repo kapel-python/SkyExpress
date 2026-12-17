@@ -9,27 +9,29 @@ for _,script in {"Client","Flight"} do
  end
 end
 
-assert(#R.stages==R.count and #R.names==R.count+1 and #R.missions==R.count)
-assert(#R.items==14*R.count and #R.boosts==2*R.count)
-assert(R.max>=20 and R.count>=10)
+for _,course in {R,R.aurora} do
+local level=course.level or 0
+assert(#course.stages==course.count and #course.names==course.count+1 and #course.missions==course.count)
+assert(#course.items==14*course.count and #course.boosts==2*course.count)
+assert(R.max>=20 and course.count==(level==0 and 10 or 5))
 local trials,gaps,hurdles,gates=0,0,0,0
 local function range(v,h,rise)
  local vy=math.sqrt(2*R.gravity*h)
  return v*(vy+math.sqrt(vy*vy-2*R.gravity*rise))/R.gravity
 end
-for i,stage in R.stages do
+for i,stage in course.stages do
  local base=(i-1)*R.length
  local decks=stage.decks
  assert(#decks>=2 and decks[1].from==0 and decks[#decks].to==R.length)
  for _,deck in decks do
-  assert(deck.to-deck.from>=16 and math.abs(deck.x)+deck.width/2<=16)
+  assert(deck.to-deck.from>=(level==0 and 16 or 15) and math.abs(deck.x)+deck.width/2<=16)
  end
  local section=1
  local previous=0
  for _,b in ipairs(stage) do
   assert(b.at-previous>=24 and b.at<=R.length-24 and b.at%12==0)
   previous=b.at
-  local spark=R.items[(i-1)*14+b.at/12]
+  local spark=course.items[(i-1)*14+b.at/12]
   local from=decks[section]
   assert(spark.high==(b.lane==nil))
   if b.gap then
@@ -49,18 +51,20 @@ for i,stage in R.stages do
   end
   -- Ballistic clearance for each obstacle, not a timed playthrough.
   -- Faster couriers can release forward input in midair to land sooner.
-  for speed=0,R.max do
-   for jump=0,R.max do
+  for speed=level,R.max do
+   for jump=level,R.max do
     for _,extra in {0,6} do
      local v,h=R.speed(speed)+extra,R.jump(jump)
      if b.gap then
       local reach=range(v,h,decks[section].y-from.y)
       -- Include a stud at each edge, even for an unupgraded courier.
-      assert(reach>=b.gap+2)
+      assert(reach>=b.gap+2,"gap "..b.gap.." in stage "..i)
+      if level>0 then assert(b.gap>range(R.speed(0),R.jump(0),0)) end
      else
       -- Half-depth of the load, avatar radius and half a frame at 20 fps.
       local dt=2/v+.025
-      assert(h-.5*R.gravity*dt*dt>b.height)
+      local low=b.height-(b.period and level>0 and 2.1 or 0)
+      assert(h-.5*R.gravity*dt*dt>low)
      end
      trials+=1
     end
@@ -75,7 +79,7 @@ for i,stage in R.stages do
   assert(range(R.speed(R.max),R.jump(R.max),lane.y)>=math.max(first,last)+2)
  end
  for j=1,14 do
-  local spark=R.items[(i-1)*14+j]
+  local spark=course.items[(i-1)*14+j]
   assert(spark.d==base+j*12 and spark.value>0)
   if spark.high then continue end
   local safe=false
@@ -88,9 +92,11 @@ for i,stage in R.stages do
  end
  for j=2*i-1,2*i do
   local deck=if j%2==1 then decks[1] else decks[#decks]
-  local at=R.boosts[j]-base
-  assert(at-5>=deck.from and at+5<=deck.to and deck.y==0 and math.abs(R.boostX(j))+4<=deck.width/2)
+  local at=course.boosts[j]-base
+  assert(at-5>=deck.from and at+5<=deck.to and deck.y==0 and math.abs(course.boostX(j))+4<=deck.width/2)
  end
 end
-assert(gaps>=30 and gates>=4 and hurdles>=4)
+if level==0 then assert(gaps>=30 and gates>=4 and hurdles>=4)
+else assert(gaps==17 and gates==1 and hurdles==2) end
 print("Manual course:",gaps,"gaps,",hurdles,"hurdles,",gates,"gates,",trials,"clearance checks")
+end

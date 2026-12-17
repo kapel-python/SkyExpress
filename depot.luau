@@ -45,8 +45,6 @@ return function(part,orb,pillar,disk,neon,wings,new,parent,motion,parcel,tree)
    orb(k*45.5,4.2,d,1.65,1.65,1.65,lemon)
   end
  end
- part("Балюстрада",0,1.15,-119.5,90,2.3,1,ink,true)
- part("Поручень",0,2.4,-119.5,90,.34,1.05,white)
  pillar(0,.034,-75,10,.1,ink)
  pillar(0,.054,-75,9.42,.1,gold)
  pillar(0,.069,-75,9.04,.1,ink)
@@ -167,12 +165,9 @@ return function(part,orb,pillar,disk,neon,wings,new,parent,motion,parcel,tree)
  ranks("Place3",3,4,"",white)
 
  -- A suspended mail train along the back of the station.
- local timetable=display("Расписание",0,3.8,-118.6,18,3.8)
- timetable("Line",0,2,"ПОЧТОВЫЙ ЭКСПРЕСС",mint)
- timetable("Departure",1,2,"Отправление через 12 с",white)
-
- part("Монорельс",0,-1.7,-132,480,3.5,4,ink)
- neon(0,-1,-129.97,480,.59,.22,mint)
+ local length=R.aurora.origin+360
+ part("Монорельс",R.aurora.origin/2,-1.7,-132,length,3.5,4,ink)
+ neon(R.aurora.origin/2,-1,-129.97,length,.59,.22,mint)
  local train=new("Model",motion,"Экспресс")
  local function carriage(fn,...)
   local o=fn(...)
@@ -181,6 +176,25 @@ return function(part,orb,pillar,disk,neon,wings,new,parent,motion,parcel,tree)
  end
  for j=-1,1 do
   local x=j*29
+  -- Open observation car. Seats face the platform, towards world -Z.
+  if j==0 then
+   carriage(part,"Салон",0,.59,-132,27,1,10,steel)
+   carriage(part,"Задняя стенка",0,5,-136.6,27,8,.6,ink)
+   for _,seat in R.seats do
+    carriage(part,"Спинка",seat,3.47,-133.2,3.55,3.4,.7,blue)
+    carriage(part,"Сиденье",seat,1.9,-132,3.55,.62,2.4,teal)
+    carriage(part,"Подголовник",seat,5.1,-133.2,3.55,.72,.8,white)
+    carriage(part,"Иллюминатор",seat,6.6,-136.1,3.52,3,.32,"73DCFF")
+   end
+   for _,k in sides do
+    carriage(part,"Стойка",k*12.7,5,-127.6,1.35,8.35,1.35,white)
+    carriage(neon,k*12.7,5,-126.91,.54,7,.16,mint)
+   end
+   carriage(part,"Крыша",0,9.3,-132,27.4,1.4,10.48,red)
+   carriage(neon,0,9,-126.7,26,.36,.19,lemon)
+   carriage(part,"Подножка",0,.44,-126.7,26,.72,1.2,gold)
+   continue
+  end
   carriage(part,"Вагон",x,4.8,-132,27,9,10,white)
   carriage(part,"Пояс",x,2.68,-132,27.2,1.23,10.24,red)
   carriage(part,"Крыша",x,9.3,-132,27.4,1.4,10.48,blue)

@@ -33,7 +33,7 @@ local function run(w,h,export)
  local p={AttributeChanged=signal(),Character={FindFirstChild=function()return root end,FindFirstChildOfClass=function()return hum end},GetAttribute=function(self,k)return self[k]end,Loaded=false,PB=false,Phase="Lobby",loadedChanged=signal()}
  function p:GetAttributeChangedSignal(k) assert(k=="Loaded") return self.loadedChanged end
  local top={TopbarInset=r.Rect.new(163,0,w-2,58),GetPropertyChangedSignal=function()return signal() end}
- local services={GuiService=top,ReplicatedStorage=rep,Players={LocalPlayer=p},RunService=frame,UserInputService=input,TweenService={Create=function(_,o,_,props) return {Play=function()for k,v in props do o[k]=v end end} end},Debris={AddItem=function()end}}
+ local services={Lighting={ClockTime=13.7},GuiService=top,ReplicatedStorage=rep,Players={LocalPlayer=p},RunService=frame,UserInputService=input,TweenService={Create=function(_,o,_,props) return {Play=function()for k,v in props do o[k]=v end end} end},Debris={AddItem=function()end}}
  local game={GetService=function(_,k)return services[k]end}
  local now=123.45
  local workspace={CurrentCamera={FieldOfView=70},GetServerTimeNow=function()return now end}
@@ -218,6 +218,39 @@ local function run(w,h,export)
  remote.OnClientEvent.fire("depot")
  key("E")
  assert(requests[7]=="start")
+ p.World=1 now=100
+ root.Position=r.Vector3.new(0,63,122)
+ paint()
+ assert(byName.Mission.Text:find("Удерживай"))
+ root.Position=r.Vector3.new(0,63,75)
+ calls.Express(.016)
+ assert(byName.Mission.Text:find("Аврору"))
+ p.Phase="Train" p.SeatX=4
+ now=100 p.Departure=106
+ root.Anchored=true
+ paint()
+ layout()
+ assert(not byName.Dispatch.Visible and not byName.Clouds.Visible)
+ key("E") key("Q") key("One")
+ assert(#requests==7)
+ now=109
+ paint()
+ assert(byName.Clouds.Visible and byName.Clouds.BackgroundTransparency<.01)
+ assert(math.abs(root.CFrame.Position.X-R.aurora.origin/2-4)<.01)
+ now=112
+ p.World=2 p.Phase="Lobby"
+ root.Anchored=false
+ paint()
+ layout()
+ assert(not byName.Clouds.Visible and services.Lighting.ClockTime==18.95)
+ p.Phase="Running" p.Station=4 p.Start=100
+ paint()
+ assert(byName.Mission.Text==R.aurora.missions[5])
+ layout()
+ p.Phase="Finished" p.Sparks=70 p.Station=5 p.EndTime=40
+ paint()
+ layout()
+ assert(byName.Finish.Visible)
 end
 for _,size in {{1280,720},{844,390},{917,413},{640,315},{667,320},{1024,461},{430,880},{768,1024},{320,480},{375,720},{320,515},{568,270},{480,640},{540,865},{1920,1080}} do
  run(size[1],size[2],require("@lune/process").args[1]=="export")

@@ -49,7 +49,7 @@ local train=prop("Экспресс",-132)
 local timetable={}
 local prompt={}
 local function get(self,name)return self[name] end
-local map={WaitForChild=get,["Расписание"]={WaitForChild=get,Display={WaitForChild=get,Departure=timetable}},["Заказ"]={WaitForChild=get,Fragile=prompt},
+local map={FindFirstChild=get,WaitForChild=get,["Расписание"]={FindFirstChild=get,Display={FindFirstChild=get,Departure=timetable}},["Заказ"]={WaitForChild=get,Fragile=prompt},
  ["Винты"]={GetChildren=function()return {rotor}end},
  ["Движение"]={GetChildren=function()return {hand,parcel,planet,train}end}}
 local now=100
@@ -76,10 +76,10 @@ local pose,clock=pet.pose,hand.pose
 frame(.08)
 assert(pet.pose~=pose and clock~=hand.pose and parcel.pose and not rotor.pose and not planet.pose)
 local parked=train.pose
-assert(timetable.Text=="Отправление через 8 с")
+assert(timetable.Text=="Посадка  •  6 с")
 now=110
 frame(.05)
-assert(parked~=train.pose and timetable.Text=="Прибытие через 10 с")
+assert(parked~=train.pose and timetable.Text=="Прибытие через 18 с")
 p.Fragile=true
 events.Fragile.fire()
 send("fragile")
@@ -137,6 +137,14 @@ p.Phase="Countdown"
 root.Position=V(0,63,12)
 frame(.05)
 assert(countCoins(true)==visible)
+p.World=2
+events.World.fire()
+root.Position=V(R.aurora.origin,63,12)
+frame(.05)
+for _,o in objects do
+ if o.Name=="Искра" and o.PrimaryPart and o.Parent then assert(o.pose.Position.X>1000) end
+end
+assert(countCoins(true)>0)
 gui.Destroying.fire()
 assert(not run.RenderStepped.fire and pet.dead and bag.dead)
 print("Flight: courier R6/R15, manual jump, landing, companion, scenery, fragile cargo, pooled pickups and restart OK")

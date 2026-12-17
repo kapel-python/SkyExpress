@@ -19,7 +19,7 @@ end
 local sources={Route="Route",Dispatch="Server",Cockpit="Client",Flight="Flight"}
 local scripts,spawn,rotors,practice=0,0,0,0
 local props={}
-local solids,boosts,lifts={},{},{}
+local solids,boosts,lifts={},{{},{}},{{},{}}
 for _,o in game:GetDescendants() do
  if o:IsA("LuaSourceContainer") then
   assert(o.Source==fs.readFile(sources[o.Name]..".luau"))
@@ -34,10 +34,11 @@ for _,o in game:GetDescendants() do
    spawn+=1
   end
   if o.Name=="Тренажёр" and o.CanCollide then practice+=1 end
-  if o.Name=="Разгон" then boosts[-o.CFrame.Position.Z]=o.CFrame.Position.X end
+  local world=if o.CFrame.Position.X>R.aurora.origin/2 then 2 else 1
+  if o.Name=="Разгон" then boosts[world][-o.CFrame.Position.Z]=o.CFrame.Position.X end
   if o.Parent.Name=="Подъёмники" then
    assert(o.CanCollide and o.Name=="Груз")
-   lifts[-o.CFrame.Position.Z]=o:GetAttribute("Period")
+   lifts[world][-o.CFrame.Position.Z]=o:GetAttribute("Period")
   end
   if o.CanCollide then table.insert(solids,o) end
  end
@@ -56,7 +57,7 @@ assert(map.ModelStreamingMode==r.Enum.ModelStreamingMode.Persistent)
 local background=w["Дальний план"]
 local count=0
 for _,o in background:GetChildren() do
- assert(o:IsA("BasePart") and not o.CanCollide and o.CFrame.Position.Z < -60)
+ assert(o:IsA("BasePart") and not o.CanCollide and (o.CFrame.Position.Z < -60 or o.Name=="Облачный вал"))
  count+=1
 end
 assert(count>4000)
@@ -67,7 +68,12 @@ print("Streamable scenery parts:",count)
 assert(props["Экспресс"]==1 and map["Расписание"].Display.Departure)
 for i=1,3 do assert(map["Рекорды"].Display["Place"..i]) end
 assert(map["Вокзал"].CanCollide and map["Заказ"].Parent==map)
-for j,d in R.boosts do assert(boosts[d]==R.boostX(j)) end
+assert(map["Рейс домой"].Display.Departure and map["Полярный вокзал"].CanCollide)
+local seats=0
+for _,o in map["Движение"]["Экспресс"]:GetChildren() do
+ if o.Name=="Сиденье" then seats+=1 end
+end
+assert(seats==#R.seats)
 
 -- Check actual serialized collision boxes, including non-track scenery.
 local function hasBox(name,x,y,d,sx,sy,sz)
@@ -77,10 +83,22 @@ local function hasBox(name,x,y,d,sx,sy,sz)
  end
  return false
 end
-for i,stage in R.stages do
+for world,course in {R,R.aurora} do
+local origin=course.origin
+local dock=map[world==1 and "Посадка" or "Посадка Аврора"]
+assert((dock.CFrame.Position-r.Vector3.new(origin,62.6,125)).Magnitude<.001,tostring(dock.CFrame.Position))
+assert(hasBox("Трап",origin,-.55,-123.3,16,1.1,6.6))
+for _,o in solids do
+ local pos=o.CFrame.Position
+ if math.abs(pos.X-origin)<6+o.Size.X/2 and pos.Z>=118 then
+  assert(pos.Y+o.Size.Y/2<=60.01,"blocked platform")
+ end
+end
+for j,d in course.boosts do assert(boosts[world][d]==origin+course.boostX(j)) end
+for i,stage in course.stages do
  local base=(i-1)*R.length
  local function checkDeck(deck)
-  assert(hasBox("Полотно",deck.x,deck.y-1,base+(deck.from+deck.to)/2,deck.width,2,deck.to-deck.from))
+  assert(hasBox("Полотно",origin+deck.x,deck.y-1,base+(deck.from+deck.to)/2,deck.width,2,deck.to-deck.from))
  end
  for _,deck in stage.decks do checkDeck(deck) end
  if stage.express then checkDeck(stage.express) end
@@ -92,7 +110,7 @@ for i,stage in R.stages do
    section+=1
    for _,o in solids do
     local pos=o.CFrame.Position
-    if math.abs(-pos.Z-d)<(o.Size.Z+b.gap)/2-.001 then
+    if math.abs(pos.X-origin)<50 and math.abs(-pos.Z-d)<(o.Size.Z+b.gap)/2-.001 then
      local lane=stage.express
      assert(lane and o.Name=="Полотно" and pos.X==lane.x and o.Size.X==lane.width,
       "unexpected bridge: "..o.Name.." at "..d)
@@ -100,11 +118,12 @@ for i,stage in R.stages do
    end
   elseif b.lane then
    local x=math.sign(b.lane)*(math.abs(b.lane)-16)
-   assert(hasBox("Груз",x,deck.y+6.75,d,2*math.abs(b.lane),13.5,2))
+   assert(hasBox("Груз",origin+x,deck.y+6.75,d,2*math.abs(b.lane),13.5,2))
   else
-   assert(hasBox("Груз",deck.x,deck.y+b.height/2,d,deck.width,b.height,2))
-   assert(lifts[d]==b.period)
+   assert(hasBox("Груз",origin+deck.x,deck.y+b.height/2,d,deck.width,b.height,2))
+   assert(lifts[world][d]==b.period)
   end
  end
+end
 end
 print("Place verified:",scripts,"scripts,",practice,"practice platforms,",#solids,"solid parts")

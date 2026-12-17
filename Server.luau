@@ -12,7 +12,7 @@ local function showRecords()
  if not board then return end
  local runners={}
  for p,s in sessions do
-  if s.ready and s.Best>0 then table.insert(runners,{name=p.Name,time=s.Best}) end
+  if s.ready and s.Best1800>0 then table.insert(runners,{name=p.Name,time=s.Best1800}) end
  end
  table.sort(runners,function(a,b)
   if a.time==b.time then return a.name<b.name end
@@ -33,7 +33,7 @@ local function showRecords()
 end
 local launch=-12
 local function immobilized(s)
- return s.Phase=="Countdown" or s.Phase=="Finished"
+ return s.Phase=="Train" or s.Phase=="Countdown" or s.Phase=="Finished"
 end
 local physics=game:GetService("PhysicsService")
 if physics then
@@ -49,7 +49,7 @@ local function send(p,kind,...)
  event:FireClient(p,kind,...)
 end
 local function update(p,s)
- for _,key in {"Phase","Fragile","Falls","Coins","Speed","Jump","Wins","Best","Station","Sparks","Start","Boost","EndTime","Bonus","Earned","Streak","Perfect","PB","SectionSparks"} do
+ for _,key in {"World","Departure","SeatX","Phase","Fragile","Falls","Coins","Speed","Jump","Wins","Best","Station","Sparks","Start","Boost","EndTime","Bonus","Earned","Streak","Perfect","PB","SectionSparks"} do
   p:SetAttribute(key,s[key])
  end
  p.leaderstats["Доставки"].Value=s.Wins
@@ -60,7 +60,7 @@ local function apply(p,s)
  if not h then return end
  h.UseJumpPower=false
  h.AutoJumpEnabled=false
- h.JumpHeight=R.jump(s.Jump)
+ h.JumpHeight=s.Phase=="Train" and 0 or R.jump(s.Jump)
  local root=p.Character:FindFirstChild("HumanoidRootPart")
  if root then root.Anchored=immobilized(s) end
  h.WalkSpeed=immobilized(s) and 0 or R.speed(s.Speed)+(s.Boost>workspace:GetServerTimeNow() and 6 or 0)
@@ -89,7 +89,7 @@ local function move(p,s,depth)
  if not ch or not ch:FindFirstChild("HumanoidRootPart") then return end
  local checkpoint=if s.Station==0 then launch else s.Station*R.length+3
  local z=-(depth or (s.Phase=="Lobby" and R.start or checkpoint))
- ch:PivotTo(CFrame.new(0,64,z))
+ ch:PivotTo(CFrame.new(R.course(s.World).origin,64,z))
  ch.HumanoidRootPart.AssemblyLinearVelocity=Vector3.zero
  ch.HumanoidRootPart.AssemblyAngularVelocity=Vector3.zero
  s.last=-z
@@ -102,7 +102,27 @@ local function move(p,s,depth)
  update(p,s)
  send(p,"face")
 end
+local function disembark(p,s,arrived)
+ if arrived then s.World=3-s.World end
+ s.Best=if s.World==2 then s.BestAurora else s.Best1800
+ s.SeatX,s.Departure=nil,nil
+ s.Phase="Lobby"
+ local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+ if h then h.Sit=false end
+ move(p,s,arrived and -103 or R.start)
+ send(p,"restart")
+end
+local function ride(p,s,now)
+ if now>=s.Departure+R.travel then disembark(p,s,true) return end
+ local x=R.shuttle(now)
+ local ch=p.Character
+ local h=ch:FindFirstChildOfClass("Humanoid")
+ h.Sit=true
+ ch:PivotTo(CFrame.new(x+s.SeatX,63.65,132))
+end
+
 local function recover(p,s)
+ if s.Phase=="Train" then disembark(p,s,false) return end
  if s.Phase=="Running" then
   s.Falls+=1
   if s.Fragile then
@@ -124,7 +144,7 @@ local function save(p,s)
  while s.saving do task.wait(.1) end
  s.saving=true
  -- Times on the original six-stage route and on this route are not comparable.
- local record={Coins=s.Coins,Speed=s.Speed,Jump=s.Jump,Best=s.legacyBest,Best1800=s.Best,
+ local record={Coins=s.Coins,Speed=s.Speed,Jump=s.Jump,Best=s.legacyBest,Best1800=s.Best1800,BestAurora=s.BestAurora,
   Wins=s.Wins,Stamp=DateTime.now().UnixTimestampMillis}
  local ok=false
  for i=1,3 do
@@ -145,7 +165,7 @@ local function save(p,s)
 end
 local function join(p)
  if sessions[p] then return end
- local s={Coins=0,Speed=0,Jump=0,Wins=0,Best=0,legacyBest=0,last=R.start,joined=DateTime.now().UnixTimestampMillis,id=game:GetService("HttpService"):GenerateGUID(false)}
+ local s={World=1,Best1800=0,BestAurora=0,Coins=0,Speed=0,Jump=0,Wins=0,Best=0,legacyBest=0,last=R.start,joined=DateTime.now().UnixTimestampMillis,id=game:GetService("HttpService"):GenerateGUID(false)}
  sessions[p]=s
  reset(s)
  local stats=Instance.new("Folder")
@@ -177,7 +197,9 @@ local function join(p)
    s.Speed=math.clamp(data.Speed or 0,0,R.max)
    s.Jump=math.clamp(data.Jump or 0,0,R.max)
    s.legacyBest=data.Best or 0
-   s.Best=data.Best1800 or 0
+   s.Best1800=data.Best1800 or 0
+   s.BestAurora=data.BestAurora or 0
+   s.Best=s.Best1800
   end
   s.persist=ok
   p:SetAttribute("NoSave",not ok)
@@ -226,6 +248,7 @@ event.OnServerEvent:Connect(function(p,action)
  if action=="start" and s.Phase=="Lobby" then
   local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid")
   if not h or h.Health<=0 or not p.Character:FindFirstChild("HumanoidRootPart") then return end
+  if s.World==2 and not R.qualified(s.Speed,s.Jump) then send(p,"level") return end
   s.Phase="Countdown"
   s.Start=workspace:GetServerTimeNow()+3
   move(p,s)
@@ -258,10 +281,14 @@ local function tickPlayer(p,s,now,dt)
   update(p,s)
   send(p,"go")
  end
+ if s.Phase=="Train" then ride(p,s,now) return end
+ local course=R.course(s.World)
  local pos=root.Position
- local x,y,d=pos.X,pos.Y-60,-pos.Z
+ local x,y,d=pos.X-course.origin,pos.Y-60,-pos.Z
  if s.Phase=="Lobby" then
-  if y< -8 or math.abs(x)>47 or d< -121 then
+  local platform=math.abs(x)<=8 and d>=-128
+  local halfWidth=if s.World==2 then 31 else 47
+  if y< -8 or math.abs(x)>halfWidth or (d< -121 and not platform) then
    move(p,s)
   elseif d> -40 then
    move(p,s,-46)
@@ -286,8 +313,8 @@ local function tickPlayer(p,s,now,dt)
  end
  if s.Boost~=0 and now>=s.Boost then s.Boost=0 apply(p,s) update(p,s) end
  if math.abs(x)>16.5 or y<0 or y>22 then return end
- for j,at in R.boosts do
-  local lane=R.boostX(j)
+ for j,at in course.boosts do
+  local lane=course.boostX(j)
   if not s.pads[j] and near(at,lane,2.5,4.5,2.5,5.1) then
    s.pads[j]=true
    s.Boost=now+1.65
@@ -297,13 +324,13 @@ local function tickPlayer(p,s,now,dt)
   end
  end
  local base=s.Station*14
- if s.previous>0 and s.previous<#R.items and d>R.items[s.previous+1].d+4 and not s.got[s.previous+1] then
+ if s.previous>0 and s.previous<#course.items and d>course.items[s.previous+1].d+4 and not s.got[s.previous+1] then
   s.Streak=0
   s.previous=0
   update(p,s)
  end
- for j=base+1,math.min(#R.items,base+14) do
-  local item=R.items[j]
+ for j=base+1,math.min(#course.items,base+14) do
+  local item=course.items[j]
   if not s.got[j] and near(item.d,item.x,item.y,4.2,item.high and 6 or 5,3.8) and (not item.high or y>=item.y-3.1) then
    s.got[j]=true
    s.Sparks+=1
@@ -323,7 +350,7 @@ local function tickPlayer(p,s,now,dt)
  end
  if d>=(s.Station+1)*R.length then
   s.Station+=1
-  local payout=R.reward(s.Station)
+  local payout=course.reward(s.Station)
   if s.SectionSparks>=10 then
    s.Perfect+=1
    local extra=15*s.Station
@@ -331,12 +358,15 @@ local function tickPlayer(p,s,now,dt)
    send(p,"clean",extra)
   end
   s.SectionSparks=0
-  if s.Station==R.count then
+  if s.Station==course.count then
    s.Phase="Finished"
    s.EndTime=math.max(.01,now-s.Start)
    s.Wins+=1
    s.PB=s.Best==0 or s.EndTime<s.Best
-   if s.PB then s.Best=s.EndTime showRecords() end
+   if s.PB then
+    s.Best=s.EndTime
+    if s.World==2 then s.BestAurora=s.Best else s.Best1800=s.Best showRecords() end
+   end
    s.Bonus=payout+math.min(300,25*s.Wins)+(s.Fragile and R.fragileBonus or 0)
    pay(s,s.Bonus)
    s.Boost=0
@@ -371,7 +401,7 @@ if counter then
  order.HoldDuration=.35
  order.Triggered:Connect(function(p)
   local s=sessions[p]
-  if not s or not s.ready or s.Phase~="Lobby" or s.Fragile then return end
+  if not s or not s.ready or s.Phase~="Lobby" or s.World~=1 or s.Fragile then return end
   local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
   if not root or (root.Position-counter.Position).Magnitude>order.MaxActivationDistance+1 then return end
   s.Fragile=true
@@ -381,7 +411,49 @@ if counter then
  order.Parent=counter
 end
 
--- Only two anchored parts move on the server. All couriers see the same
+-- The prompt is a request. Validate the stop, time, avatar and distance
+-- here, and reserve one of the seats until the trip ends or the rider leaves.
+for world,name in {"Посадка","Посадка Аврора"} do
+ local dock=map and map:FindFirstChild(name)
+ if not dock then continue end
+ local prompt=Instance.new("ProximityPrompt")
+ prompt.Name="Board"
+ prompt.ObjectText="Экспресс  •  "..R.course(3-world).title
+ prompt.ActionText="Сесть в поезд"
+ prompt.KeyboardKeyCode=Enum.KeyCode.F
+ prompt.RequiresLineOfSight=false
+ prompt.MaxActivationDistance=8
+ prompt.HoldDuration=.3
+ prompt.Triggered:Connect(function(p)
+  local s=sessions[p]
+  if not s or not s.ready or s.Phase~="Lobby" or s.World~=world then return end
+  local ch=p.Character
+  local root=ch and ch:FindFirstChild("HumanoidRootPart")
+  local h=ch and ch:FindFirstChildOfClass("Humanoid")
+  if not root or not h or h.Health<=0 or (root.Position-dock.Position).Magnitude>9 then return end
+  local now=workspace:GetServerTimeNow()
+  local open,left=R.schedule(world,now)
+  if not open then send(p,"waitTrain",math.ceil(left)) return end
+  local taken={}
+  for _,other in sessions do
+   if other.SeatX then taken[other.SeatX]=true end
+  end
+  for _,seat in R.seats do
+   if not taken[seat] then
+    s.SeatX,s.Departure=seat,now+left
+    s.Phase="Train"
+    apply(p,s)
+    ride(p,s,now)
+    update(p,s)
+    return
+   end
+  end
+  send(p,"full")
+ end)
+ prompt.Parent=dock
+end
+
+-- Anchored lift parts move on the server. All couriers see the same
 -- obstacle and its painted face moves with the collision box.
 local tween=game:GetService("TweenService")
 local lifts=map and map:FindFirstChild("Подъёмники")

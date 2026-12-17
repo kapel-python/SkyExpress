@@ -1,5 +1,5 @@
 local R = {
- start=-75, length=180, count=10, max=20, gravity=160, fragileBonus=1500,
+ origin=0, title="Небесный вокзал", start=-75, length=180, count=10, max=20, gravity=160, fragileBonus=1500,
  names={"Депо","Мятный сад","Ветропарк","Персиковый мыс","Сиреневые сады","Полярная дуга",
   "Солнечная бухта","Грозовой фронт","Звёздный порт","Кольца рассвета","Маяк"},
  colors={"6CEDBA","4FE0FB","FF986F","C49AFF","65ADFF","FFCD50","99A6FF","EF97FF","FFAA82","FFDB58"},
@@ -37,46 +37,87 @@ R.stages={
   jump(132,5.9,6,9),jump(156,6.4)}
 }
 
+-- Aurora shares the economy and stage length, but has its own record.
+R.aurora={
+ origin=1080,title="Аврора",level=16,count=5,items={},boosts={},
+ names={"Аврора","Ледопад","Полюс","Кристаллы","Ореол","Обсерватория"},
+ colors={"6EEBFF","FF9BCA","A0FFDC","DBABFF","FFDA72"},
+ missions={"Разрывы до 15 м • прыгай с края","Пройди справа и жди спада ворот",
+  "Бери высоту • держись линии искр","Прыгай в кольца с края платформы","Дождись спада и иди по искрам"},
+ stages={
+  {jump(36,12,-7,11),jump(72,13,-2,10),jump(108,14,3,10),jump(144,15)},
+  {gate(24,11),jump(60,14,9,10),jump(96,15),hurdle(132,9.3,3.2)},
+  {jump(36,14,-6,9,2),jump(72,14.5,-2,9,4),jump(108,15,2,9,2),jump(144,16)},
+  {jump(36,15,6,9),jump(72,15.5,2,8),jump(108,16,-2,8),jump(144,16.5),rings=true},
+  {hurdle(24,9.6,2.6),jump(60,15.5,-6,8,1),jump(96,16,-2,8,2),jump(132,17)},
+ },
+ reward=function(i) return 550+250*i end
+}
+function R.course(world) return world==2 and R.aurora or R end
+function R.qualified(speed,jumpLevel) return math.min(speed,jumpLevel)>=R.aurora.level end
+
+-- One shuttle, two stops. Times are absolute so late joiners and both
+-- platforms agree on the location even when a client skips frames.
+R.dwell,R.travel=10,6
+R.seats={0,-4,4,-8,8}
+function R.shuttle(now)
+ local leg=R.dwell+R.travel
+ local from=math.floor(now/leg)%2+1
+ local elapsed=now%leg
+ local t=math.clamp((elapsed-R.dwell)/R.travel,0,1)
+ local u=if t<.5 then 4*t^3 else 1-4*(1-t)^3
+ local x=R.aurora.origin*(if from==1 then u else 1-u)
+ return x,from,now-elapsed+R.dwell
+end
+function R.schedule(world,now)
+ local _,from,departure=R.shuttle(now)
+ local remaining=departure-now
+ if from==world and remaining>0 then return true,remaining end
+ return false,remaining+R.travel+(from==world and R.dwell+R.travel or 0)
+end
+
 -- The same deck boundaries drive the physical track and the trail of sparks.
--- Put a winged spark over the overlap so even the starting loadout can cross.
+-- The winged spark marks the overlap of the two decks.
 local function deck(from,x,width,y)
  return {from=from,to=R.length,x=x,width=width,y=y}
 end
-local lanes={}
-function R.boostX(j) return lanes[j] end
-for i,stage in R.stages do
- local base=(i-1)*R.length
- local floor=deck(0,0,32,0)
- stage.decks={floor}
- local points={{at=0,x=0}}
- for _,obstacle in ipairs(stage) do
-  local x,y=obstacle.lane or floor.x,floor.y
-  local at=obstacle.at
-  if obstacle.gap then
-   local left=math.max(floor.x-floor.width/2,obstacle.x-obstacle.width/2)
-   local right=math.min(floor.x+floor.width/2,obstacle.x+obstacle.width/2)
-   x=(left+right)/2
-   floor.to=at-obstacle.gap/2
-   floor=deck(at+obstacle.gap/2,obstacle.x,obstacle.width,obstacle.y)
-   table.insert(stage.decks,floor)
+for _,course in {R,R.aurora} do
+ local lanes={}
+ function course.boostX(j) return lanes[j] end
+ for i,stage in course.stages do
+  local base=(i-1)*R.length
+  local floor=deck(0,0,32,0)
+  stage.decks={floor}
+  local points={{at=0,x=0}}
+  for _,obstacle in ipairs(stage) do
+   local x,y=obstacle.lane or floor.x,floor.y
+   local at=obstacle.at
+   if obstacle.gap then
+    local left=math.max(floor.x-floor.width/2,obstacle.x-obstacle.width/2)
+    local right=math.min(floor.x+floor.width/2,obstacle.x+obstacle.width/2)
+    x=(left+right)/2
+    floor.to=at-obstacle.gap/2
+    floor=deck(at+obstacle.gap/2,obstacle.x,obstacle.width,obstacle.y)
+    table.insert(stage.decks,floor)
+   end
+   table.insert(points,{at=at,x=x,y=y+(course==R and 7.5 or 11),high=not obstacle.lane})
   end
-  table.insert(points,{at=at,x=x,y=y+7.5,high=not obstacle.lane})
- end
- table.insert(points,{at=R.length,x=0})
- local nextPoint,section=2,1
- for j=1,14 do
-  local t=12*j
-  while t>points[nextPoint].at do nextPoint+=1 end
-  while t>stage.decks[section].to and section<#stage.decks do section+=1 end
-  local a,b=points[nextPoint-1],points[nextPoint]
-  local x=a.x+(b.x-a.x)*(t-a.at)/(b.at-a.at)
-  local high=t==b.at and b.high or false
-  local y=if high then b.y else stage.decks[section].y+2.5
-  table.insert(R.items,{d=base+t,x=x,y=y,value=high and 9*i or i+2,high=high})
-  if j==1 or j==14 then
-   -- Keep speed pads optional, outside the center of the normal run-up.
-   table.insert(R.boosts,base+t)
-   table.insert(lanes,if j==1 then (i%2==0 and 8 or -8) else 0)
+  table.insert(points,{at=R.length,x=0})
+  local nextPoint,section=2,1
+  for j=1,14 do
+   local t=12*j
+   while t>points[nextPoint].at do nextPoint+=1 end
+   while t>stage.decks[section].to and section<#stage.decks do section+=1 end
+   local a,b=points[nextPoint-1],points[nextPoint]
+   local x=a.x+(b.x-a.x)*(t-a.at)/(b.at-a.at)
+   local high=t==b.at and b.high or false
+   local y=if high then b.y else stage.decks[section].y+2.5
+   table.insert(course.items,{d=base+t,x=x,y=y,value=(high and 9*i or i+2)*(course==R and 1 or 5),high=high})
+   if j==1 or j==14 then
+    -- Keep speed pads optional, outside the center of the normal run-up.
+    table.insert(course.boosts,base+t)
+    table.insert(lanes,if j==1 then (i%2==0 and 8 or -8) else 0)
+   end
   end
  end
 end

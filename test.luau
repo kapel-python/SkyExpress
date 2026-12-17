@@ -23,6 +23,7 @@ local services={Players=players,RunService=run,ReplicatedStorage=rep,DataStoreSe
 end},HttpService={GenerateGUID=function() return "id" end}}
 local now=100
 local counter={Position=V(23,62.7,61)}
+local stops={{Position=V(0,62.6,125)},{Position=V(R.aurora.origin,62.6,125)}}
 local cycles=0
 local lifts={GetChildren=function()
  local blocks={}
@@ -44,6 +45,8 @@ local board={FindFirstChild=function(self,k) return self[k] end,Place1={},Place2
 local map={FindFirstChild=function(_,name)
  if name=="Рекорды" then return {FindFirstChild=function(_,k) assert(k=="Display") return board end} end
  if name=="Подъёмники" then return lifts end
+ if name=="Посадка" then return stops[1] end
+ if name=="Посадка Аврора" then return stops[2] end
  assert(name=="Заказ")
  return counter
 end}
@@ -101,7 +104,7 @@ local function start()
  assert(p.Phase=="Countdown" and p.Sparks==0 and p.Start==deadline)
  tick(.15)
  assert(p.Phase=="Running" and not root.Anchored and h.WalkSpeed==R.speed(p.Speed))
- step(0,3,0)
+ step(R.course(p.World).origin,3,0)
 end
 
 players.PlayerAdded.fire(p)
@@ -225,6 +228,97 @@ end
 players.PlayerRemoving.fire(p)
 assert(data.pilot_1.Best==32 and data.pilot_1.Best1800==0)
 print("Depot, countdown, orders, purchases, boosts, combo, checkpoints, replay and profiles OK")
+
+-- Keep the side rails, but admit only dockside riders on the correct leg.
+local A=R.aurora
+local function train(world)
+ local origin=R.course(world).origin
+ now=math.ceil(now/32)*32+(world-1)*16+1
+ local board=stops[world].Board.Triggered.fire
+ board(p)
+ assert(p.Phase=="Lobby")
+ step(origin+12,3,-123)
+ assert(root.Position.Z==-R.start)
+ step(origin,3,-125)
+ assert(root.Position.Z==125)
+ stops[3-world].Board.Triggered.fire(p)
+ assert(p.Phase=="Lobby")
+ board(p)
+ assert(p.Phase=="Train" and h.Sit and root.Anchored)
+ action("start")
+ action("Jump")
+ assert(p.Phase=="Train" and h.WalkSpeed==0)
+ tick(p.Departure-now+R.travel/2)
+ assert(math.abs(root.Position.X-A.origin/2)<.01)
+ tick(R.travel/2)
+ assert(p.Phase=="Lobby" and p.World==3-world and not h.Sit and not root.Anchored)
+ assert(root.Position.X==R.course(p.World).origin and root.Position.Z==103)
+end
+data.pilot_1={Coins=50000,Speed=A.level,Jump=A.level-1,Best=32,Best1800=77}
+players.PlayerAdded.fire(p)
+now=math.ceil(now/32)*32+11
+step(0,3,-125)
+stops[1].Board.Triggered.fire(p)
+assert(events.waitTrain and p.Phase=="Lobby")
+step(0,3,-75)
+train(1)
+assert(p.Best==0)
+action("start")
+assert(p.Phase=="Lobby" and events.level==1)
+train(2)
+assert(p.Best==77)
+action("Jump")
+train(1)
+start()
+for i=1,A.count do
+ for j=1,14 do
+  local item=A.items[(i-1)*14+j]
+  step(A.origin+item.x,item.y,item.d)
+  local balance=p.Coins
+  step(A.origin+item.x,item.y,item.d)
+  assert(p.Coins==balance)
+ end
+ step(A.origin,3,i*R.length)
+ assert(p.Station==i and p.Perfect==i)
+ if i==1 then
+  step(0,3,200)
+  assert(root.Position.X==A.origin and root.Position.Z==-183 and p.Falls==1)
+ end
+end
+assert(p.Sparks==70 and p.Phase=="Finished" and p.Best>0 and p.Wins==1)
+local auroraBest=p.Best
+action("again")
+assert(p.World==2 and p.Phase=="Lobby" and p.Sparks==0)
+train(2)
+assert(p.Best==77)
+now=math.ceil(now/32)*32+1
+step(0,3,-125)
+stops[1].Board.Triggered.fire(p)
+-- Fill the other seats at the same stop. Disconnection frees a seat.
+local passengers={}
+local seats={[p.SeatX]=true}
+for i=1,#R.seats do
+ local rider={Name="Rider"..i,UserId=i+10,CharacterAdded=signal(),SetAttribute=p.SetAttribute,Character=ch}
+ players.PlayerAdded.fire(rider)
+ root.Position=stops[1].Position
+ stops[1].Board.Triggered.fire(rider)
+ if i<#R.seats then
+  assert(rider.Phase=="Train" and not seats[rider.SeatX])
+  seats[rider.SeatX]=true
+ else
+  assert(rider.Phase=="Lobby" and events.full==1)
+  players.PlayerRemoving.fire(passengers[1])
+  stops[1].Board.Triggered.fire(rider)
+  assert(rider.SeatX==passengers[1].SeatX)
+ end
+ passengers[i]=rider
+end
+for _,rider in passengers do players.PlayerRemoving.fire(rider) end
+p.CharacterAdded.fire(ch)
+assert(p.Phase=="Lobby" and not root.Anchored and not h.Sit)
+players.PlayerRemoving.fire(p)
+assert(data.pilot_1.Best==32 and data.pilot_1.Best1800==77 and data.pilot_1.BestAurora==auroraBest)
+print("Train schedule, round trips, level gate, Aurora course, reset and records OK")
 
 -- Start without station props and simulate a read taking longer than the deadline.
 workspace.FindFirstChild=function() return nil end

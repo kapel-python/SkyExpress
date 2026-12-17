@@ -121,9 +121,7 @@ player:GetAttributeChangedSignal("Fragile"):Connect(cargo)
 -- Only allocate enough models for the currently visible stretch of track.
 local pool={normal={},high={}}
 local coins={}
-for j,item in R.items do
- coins[j]={at=V(item.x,60+item.y,-item.d),got=false,pool=item.high and pool.high or pool.normal}
-end
+local course
 local function makeCoin(high)
  local m=model(if high then "Суперискра" else "Искра")
  local size=if high then 1.22 else 1
@@ -144,10 +142,22 @@ local function release(coin)
  table.insert(coin.pool,coin.m)
  coin.m=nil
 end
+local function loadCourse()
+ local nextCourse=R.course(attr("World"))
+ if course==nextCourse then return end
+ for _,coin in coins do release(coin) end
+ table.clear(coins)
+ course=nextCourse
+ for j,item in course.items do
+  coins[j]={at=V(course.origin+item.x,60+item.y,-item.d),got=false,pool=item.high and pool.high or pool.normal}
+ end
+end
+loadCourse()
+player:GetAttributeChangedSignal("World"):Connect(loadCourse)
 local function pickups(pos,now,show)
  for j,coin in coins do
   if show and not coin.got and math.abs(pos.Z-coin.at.Z)<162 then
-   local high=R.items[j].high
+   local high=course.items[j].high
    if not coin.m then coin.m=table.remove(coin.pool) or makeCoin(high) end
    local phase=now*3+j*.58
    local y=(high and .43 or .25)*math.sin(phase)
@@ -176,7 +186,7 @@ net.OnClientEvent:Connect(function(kind,a)
   item.got=true
   release(item)
   nod=now
-  burst(item.at,if R.items[a].high then 9 else 4,"FFDA38")
+  burst(item.at,if course.items[a].high then 9 else 4,"FFDA38")
  elseif kind=="restart" then
   for _,item in coins do item.got=false release(item) end
   resetMotion()
@@ -229,34 +239,40 @@ end)
 
 -- Scene objects are decorative anchored models. Rotate about their authored pivots.
 local moving={}
-local timetable
+local signs,docks={},{}
+local train
 task.spawn(function()
  local map=workspace:WaitForChild("Небесный экспресс",20)
  if not map then return end
- timetable=map:WaitForChild("Расписание"):WaitForChild("Display"):WaitForChild("Departure")
+ for world,name in {"Расписание","Рейс домой"} do
+  local board=map:FindFirstChild(name)
+  local display=board and board:FindFirstChild("Display")
+  signs[world]=display and display:FindFirstChild("Departure")
+  docks[world]=map:FindFirstChild(world==1 and "Посадка" or "Посадка Аврора")
+ end
  for _,name in {"Винты","Движение"} do
   local group=map:WaitForChild(name,10)
   if group then
    for _,m in group:GetChildren() do
     if m:IsA("Model") and m.PrimaryPart then
-     table.insert(moving,{model=m,cf=m:GetPivot(),kind=m.Name})
+     local prop={model=m,cf=m:GetPivot(),kind=m.Name}
+     if m.Name=="Экспресс" then train=prop else table.insert(moving,prop) end
     end
    end
   end
  end
 end)
 local function scenery(pos,now,serverTime)
+ for world,sign in signs do
+  local docked,left=R.schedule(world,serverTime)
+  local label=(docked and "Посадка  •  " or "Прибытие через ")..math.ceil(left).." с"
+  if sign.Text~=label then sign.Text=label end
+  local prompt=docks[world] and docks[world]:FindFirstChild("Board")
+  if prompt then prompt.Enabled=docked and player:GetAttribute("Phase")=="Lobby" end
+ end
  for j,m in moving do
   if math.abs(m.cf.Position.Z-pos.Z)>290 then continue end
-  if m.kind=="Экспресс" then
-   -- Twelve seconds at the platform, then accelerate and coast back in
-   -- from the far side. The wrap happens beyond the bank of clouds.
-   local t=serverTime%24
-   local offset=if t<12 then 0 elseif t<18 then 8*(t-12)^2 else -8*(24-t)^2
-   m.model:PivotTo(m.cf*T(offset,0,0))
-   local label=if t<12 then "Отправление через "..math.ceil(12-t).." с" else "Прибытие через "..math.ceil(24-t).." с"
-   if timetable.Text~=label then timetable.Text=label end
-  elseif m.kind=="Почта" then
+  if m.kind=="Почта" then
    local phase=now*.8+j
    m.model:PivotTo(m.cf*T(0,1.2*math.sin(phase),0)*A(0,0,.07*math.cos(phase)))
   elseif m.kind=="Орбита" then
@@ -380,11 +396,18 @@ local function animate(dt)
  local cam=workspace.CurrentCamera
  local close=cam and (cam.CFrame.Position-root.Position).Magnitude<3
  local nextPhase=player:GetAttribute("Phase")
+ if train and math.abs(root.Position.Z-132)<300 then
+  local x=R.shuttle(serverTime)
+  if x~=train.offset then
+   train.model:PivotTo(train.cf*T(x,0,0))
+   train.offset=x
+  end
+ end
  if nextPhase=="Finished" and phase~=nextPhase then
   excited,flip=now+.85,now
  end
  phase=nextPhase
- courier(root,h,dt,now,boosted,close)
+ courier(root,h,dt,now,boosted,close or phase=="Train")
  companion(root,h,dt,now,boosted,close)
  accumulated+=dt
  if accumulated<1/30 then return end

@@ -12,7 +12,8 @@ local C=Color3.fromHex
 local V=Vector3.new
 local U=UDim2.fromOffset
 local A=Vector2.new
-local total=R.length*R.count
+local course=R
+local lighting=game:GetService("Lighting")
 local ink,blue,white,gold,mint,pink=C("202052"),C("39438D"),C("FFFFFF"),C("FFDE41"),C("52F6CD"),C("FF88CB")
 local sky,orange,ice=C("65DFFF"),C("FF9124"),C("DCF3FF")
 gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
@@ -221,7 +222,7 @@ for j=1,R.count do dots[j]=rect(bar,162*j/R.count-2,-.5,5,5,white,3) end
 local marker=rect(bar,-4,-2,8,8,gold,5)
 local depot=panel(map,186,36,12)
 local capLobby=chick(depot,6,3,.66)
-label(depot,42,1,136,18,"Небесный экспресс",white,14)
+local depotName=label(depot,42,1,136,18,"Небесный экспресс",white,14)
 local departures=label(depot,42,18,136,16,"",mint,12)
 local best=panel(info,126,31,14)
 local record=label(best,5,1,116,29,"",white,13)
@@ -313,7 +314,7 @@ local card=tile(results,0,0,424,362,white,C("CEEFFF"))
 local banner=rect(card,14,14,396,54,gold,16)
 outline(banner,3)
 shade(banner,C("FFF588"),C("FFBA31"))
-label(banner,40,1,316,52,"МАЯК ЗАЖЖЁН!",ink,30)
+local headline=label(banner,40,1,316,52,"МАЯК ЗАЖЖЁН!",ink,30)
 gem(banner,9,12,.9,false)
 gem(banner,358,12,.9,false)
 local summary=label(card,12,72,400,25,"",blue,16)
@@ -450,6 +451,8 @@ local function countdown(text,color,rate)
  sound(rate)
 end
 local function refresh()
+ course=R.course(attr("World"))
+ local aurora=course==R.aurora
  local money,wins=attr("Coins"),attr("Wins")
  wallet.Text=tostring(money)
  for k,u in upgrades do
@@ -464,17 +467,21 @@ local function refresh()
   u.cost.TextColor3=if max then mint elseif available then gold else ice
  end
  local i=attr("Station")
- sector.Text=math.min(i+1,R.count).."/"..R.count
- for j,dot in dots do dot.BackgroundColor3=j<=i and mint or white end
+ sector.Text=math.min(i+1,course.count).."/"..course.count
+ for j,dot in dots do
+  dot.Visible=j<=course.count
+  dot.Position=U(162*j/course.count-2,-.5)
+  dot.BackgroundColor3=j<=i and mint or white
+ end
  local sparks=attr("Sparks")
- local goal=sparks<5 and 5 or sparks<25 and 25 or sparks<50 and 50 or #R.items
+ local goal=sparks<5 and 5 or sparks<25 and 25 or sparks<50 and 50 or #course.items
  sparksText.Text=sparks.."/"..goal
  saveInfo.Visible=p:GetAttribute("NoSave")==true
  local mode=phase()
  local lobby,running,finished=mode=="Lobby",mode=="Running",mode=="Finished"
- local loaded=mode~="Loading"
+ local loaded=mode~="Loading" and mode~="Train"
  local fragile=attr("Fragile")==true
- local stage=math.min(i+1,R.count)
+ local stage=math.min(i+1,course.count)
  local changed=lastPhase~=mode
  if changed then
   disarm()
@@ -483,6 +490,10 @@ local function refresh()
   if lobby then
    boarding.Position=U(0,20)
    tween(boarding,.4,{Position=U(0,0)},Enum.EasingStyle.Back)
+  elseif mode=="Train" then
+   intro=nil
+   sound(1.05)
+   task.delay(.2,sound,1.48)
   elseif finished then celebrate() end
  end
  if changed or stage~=lastStage then
@@ -503,11 +514,16 @@ local function refresh()
  itinerary.Visible=not finished
  results.Visible=finished
  shadeBG.Visible=finished
- if not loaded then
+ if mode=="Train" then
+  stripe.BackgroundColor3=gold
+  destination.TextColor3=gold
+  destination.Text="Экспресс   •   "..R.course(3-attr("World")).title
+ elseif not loaded then
   destination.Text="Небесный экспресс"
   tip.Text="Загружаем профиль…"
  elseif lobby then
-  departures.Text="ДЕПО   •   Доставок "..wins
+  depotName.Text=aurora and "Аврора  •  900 м" or "Небесный экспресс"
+  departures.Text=(aurora and "ЭКСПЕРТ" or "ДЕПО").."   •   Доставок "..wins
   if not welcomed then
    welcomed=true
    notice("Добро пожаловать!",mint)
@@ -516,17 +532,25 @@ local function refresh()
   record.Text=attr("Best")>0 and "Рекорд  "..clock(attr("Best")) or "Рекорда пока нет"
   stripe.BackgroundColor3=mint
   destination.TextColor3=mint
-  destination.Text="Доставь заряд на маяк  •  "..R.count.." этапов"
-  tip.Text=fragile and "Донеси груз без падений" or "← Тренировка   •   Хрупкий груз →"
+  destination.Text="Доставь заряд на маяк  •  "..course.count.." этапов"
+  tip.Text=fragile and "Донеси груз без падений" or "↓ За спиной поезд в Аврору"
+  if aurora then
+   destination.Text=if R.qualified(attr("Speed"),attr("Jump")) then "Обсерватория  •  5 этапов"
+    else "Скорость и прыжок  •  ур. "..course.level.."+"
+   tip.Text="↓ Поезд на Небесный вокзал"
+   stripe.BackgroundColor3=pink
+   destination.TextColor3=pink
+  end
  elseif not finished then
-  local tint=C(R.colors[stage])
+  local tint=C(course.colors[stage])
   stripe.BackgroundColor3=tint
   destination.TextColor3=tint
   local count=attr("SectionSparks")
-  destination.Text=R.names[stage+1].."   •   "..(count>=10 and "Бонус за искры" or count.."/10 искр")
-  tip.Text=R.missions[stage]
+  destination.Text=course.names[stage+1].."   •   "..(count>=10 and "Бонус за искры" or count.."/10 искр")
+  tip.Text=course.missions[stage]
  else
-  summary.Text="Искры "..sparks.."/"..#R.items.."   •   Бонусы "..attr("Perfect").."/"..R.count.."   •   Падения "..attr("Falls")
+  headline.Text=aurora and "АВРОРА ЗАЖЖЕНА!" or "МАЯК ЗАЖЖЁН!"
+  summary.Text="Искры "..sparks.."/"..#course.items.."   •   Бонусы "..attr("Perfect").."/"..course.count.."   •   Падения "..attr("Falls")
   finalTime.Text=clock(attr("EndTime"))
   personal.Text=attr("PB")==true and "Новый личный рекорд!" or "Личный рекорд    "..clock(attr("Best"))
   earnings.Text="За рейс  +"..moneyText(attr("Earned"))
@@ -562,7 +586,7 @@ Run:BindToRenderStep("ExpressIntro",Enum.RenderPriority.Camera.Value+1,function(
  local cam=workspace.CurrentCamera
  if not root or not cam or phase()~="Lobby" then intro=nil return end
  local pos=root.Position
- if math.abs(pos.Z+R.start)>.65 or math.abs(pos.X)>.65 then intro=nil return end
+ if math.abs(pos.Z+R.start)>.65 or math.abs(pos.X-course.origin)>.65 then intro=nil return end
  intro+=dt
  local t=math.clamp(intro/2.1,0,1)
  local angle=1-t*t*(3-2*t)
@@ -573,6 +597,9 @@ end)
 local brokenUntil=0
 net.OnClientEvent:Connect(function(kind,a,b,c)
  if kind=="face" then task.defer(face)
+ elseif kind=="level" then notice("Оба навыка до ур. "..R.aurora.level,gold)
+ elseif kind=="waitTrain" then notice("Поезд через "..a.." с",ice)
+ elseif kind=="full" then notice("Вагон заполнен",gold)
  elseif kind=="fragile" then
   sound(1.37)
   notice("Груз на борту",gold)
@@ -603,6 +630,53 @@ net.OnClientEvent:Connect(function(kind,a,b,c)
  end
 end)
 if p:GetAttribute("Loaded") then face() else p:GetAttributeChangedSignal("Loaded"):Once(face) end
+-- The camera follows the same easing curve as the actual carriage. Two
+-- layers of mist close around the window as the train enters the cloud bank.
+local mist=rect(gui,0,0,0,0,white)
+mist.Name="Clouds"
+mist.Size=UDim2.fromScale(1,1)
+mist.Visible=false
+mist.ZIndex=2
+shade(mist,C("A8DEFF"),white)
+itinerary.ZIndex=3
+local wisps={}
+for j=1,14 do
+ local wisp=rect(mist,0,0,0,0,j<=7 and ice or white,999)
+ wisp.AnchorPoint=A(.5,.5)
+ wisp.Size=UDim2.fromScale(.47,.67+.09*math.sin(j*3))
+ wisps[j]=wisp
+end
+local atPlatform=false
+local function journey(now,cam)
+ local departure=attr("Departure")
+ if departure<=0 then return end
+ local t=math.clamp((now-departure)/R.travel,0,1)
+ local speed=math.sin(t*math.pi)
+ local fog=math.clamp((speed-.71)/.27,0,1)
+ fog=fog*fog*(3-2*fog)
+ local dir=if course==R then 1 else -1
+ local x=R.shuttle(now)
+ local seat=attr("SeatX")
+ local at=V(x+seat,64,132)
+ local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+ -- Smooth the anchored passenger between replicated physics samples.
+ if root and root.Anchored and now<departure+R.travel then root.CFrame=CFrame.new(x+seat,63.65,132) end
+ if cam then
+  local pan=dir*(2*t-1)
+  cam.CFrame=CFrame.lookAt(at+V(pan*(4+speed*18),2+7*speed,-13-speed*19),at+V(-seat*speed,0,0))
+  cam.FieldOfView=62+speed*18
+ end
+ mist.Visible=fog>0
+ mist.BackgroundTransparency=1-fog
+ for j,wisp in wisps do
+  local side=j<=7 and -1 or 1
+  wisp.Position=UDim2.fromScale(((j-1)%7)/5-.1+dir*(.5-t)*.48,.5+side*(.91-.68*fog+.05*math.sin(j+t*8)))
+  wisp.BackgroundTransparency=1-.92*fog
+ end
+ if lighting then lighting.ClockTime=13.7+5.25*x/R.aurora.origin end
+ tip.Text=if now<departure then "Отправление через "..math.ceil(departure-now).." с"
+  elseif t<.75 then "Сквозь облака   •   "..math.floor(t*100).."%" else "Прибываем на платформу"
+end
 Run:BindToRenderStep("Express",Enum.RenderPriority.Camera.Value+2,function(dt)
  if confirmUntil>0 and os.clock()>=confirmUntil then disarm() end
  local now=workspace:GetServerTimeNow()
@@ -619,13 +693,32 @@ Run:BindToRenderStep("Express",Enum.RenderPriority.Camera.Value+2,function(dt)
  end
  local boost=attr("Boost")>now
  local cam=workspace.CurrentCamera
+ if lastPhase=="Train" then journey(now,cam) return end
+ mist.Visible=false
+ if lighting then
+  local hour=course==R and 13.7 or 18.95
+  if math.abs(lighting.ClockTime-hour)>.001 then lighting.ClockTime=hour end
+ end
  if cam then
   local fov=if lastPhase=="Running" then 70+attr("Speed")*.22+(boost and 7 or 0) elseif lastPhase=="Countdown" then 64 else 70
   cam.FieldOfView+=(fov-cam.FieldOfView)*(1-math.exp(-dt*6))
  end
- if lastPhase~="Running" and lastPhase~="Countdown" then return end
  local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+ if lastPhase=="Lobby" and root then
+  local nearTrain=root.Position.Z>106 and math.abs(root.Position.X-course.origin)<13
+  if nearTrain then
+   local docked,left=R.schedule(attr("World"),now)
+   destination.Text="Экспресс   •   "..R.course(course==R and 2 or 1).title
+   local action=shortcuts and "Удерживай F" or "Удерживай «Сесть в поезд»"
+   tip.Text=(docked and action.."  •  " or "Прибытие через ")..math.ceil(left).." с"
+  elseif atPlatform then
+   refresh()
+  end
+  atPlatform=nearTrain
+ end
+ if lastPhase~="Running" and lastPhase~="Countdown" then return end
  if not root then return end
+ local total=R.length*course.count
  local d=math.clamp(-root.Position.Z,0,total)
  local advance=162*d/total
  fill.Size=U(advance,4)
