@@ -23,7 +23,7 @@ local env={game=game,workspace=workspace,require=function(m)return m end,DateTim
 luau.load(source,{environment=env})()
 local h={Health=100}
 local root={}
-local ch={HumanoidRootPart=root,FindFirstChild=function()return root end,FindFirstChildOfClass=function()return h end,WaitForChild=function()return root end,PivotTo=function(_,cf)root.Position=cf end}
+local ch={HumanoidRootPart=root,FindFirstChild=function(self,k)return self[k] end,FindFirstChildOfClass=function()return h end,WaitForChild=function()return root end,PivotTo=function(_,cf)root.Position=cf end}
 local p={UserId=1,CharacterAdded=signal(),Character=ch,SetAttribute=function(self,k,v)self[k]=v end}
 players.PlayerAdded.fire(p)
 local function step(x,y,d)
@@ -86,3 +86,36 @@ local checkpoint=p.Coins
 step(0,3,920)
 assert(p.Station==1 and p.Coins==checkpoint and root.Position.Z==-183)
 print("combo, clean, reset, persistence, duplicate rewards OK")
+local tool={IsA=function(_,kind)return kind=="Tool" end}
+function h:UnequipTools() ch[R.candy]=nil end
+ch[R.candy]=tool
+step(0,3,183)
+assert(p.Aurora==now and root.Anchored)
+remote.OnServerEvent.fire(p,"return")
+step(0,3,183)
+assert(root.Anchored and p.Aurora>0)
+now+=R.swallow
+run.Heartbeat.fire(.1)
+assert(root.Position.X==R.islandX and not root.Anchored and p.Aurora==-1)
+step(R.islandX,3,0)
+assert(p.Coins==checkpoint and p.Station==1 and p.Aurora==-1)
+step(R.islandX,3,15)
+assert(p.Aurora==0 and root.Position.Z==-183 and p.Coins==checkpoint)
+ch[R.candy]=tool
+step(0,3,183)
+assert(not root.Anchored)
+now+=3
+ch[R.candy]=tool
+step(0,3,183)
+now+=5
+run.Heartbeat.fire(.1)
+step(R.islandX, -9,0)
+assert(p.Aurora==0 and root.Position.Z==-183)
+print("Aurora equip, lock, transit, return, cooldown and fall OK")
+now+=3
+ch[R.candy]=tool
+step(0,3,183)
+assert(root.Anchored)
+h.Health=0
+run.Heartbeat.fire(.1)
+assert(not root.Anchored and p.Aurora==0)

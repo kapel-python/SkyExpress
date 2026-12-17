@@ -47,7 +47,15 @@ local function reset(s)
  s.got={}
  s.pads={}
 end
+local function clearTrip(p,s)
+ if s.trip then
+  s.trip=nil
+  p:SetAttribute("Aurora",0)
+  s.cooldown=workspace:GetServerTimeNow()+2
+ end
+end
 local function move(p,s)
+ clearTrip(p,s)
  local ch=p.Character
  if not ch or not ch:FindFirstChild("HumanoidRootPart") then return end
  local z=s.Station==0 and -R.start or -s.Station*R.length-3
@@ -157,6 +165,10 @@ event.OnServerEvent:Connect(function(p,action)
  local s=sessions[p]
  if not s or not s.ready or os.clock()<(s.next or 0) then return end
  s.next=os.clock()+.18
+ if s.trip then
+  if s.trip==-1 and action=="return" then move(p,s) end
+  return
+ end
  if action=="Speed" or action=="Jump" then
   local cost=R.cost(s[action])
   if s[action]>=R.max then return end
@@ -177,8 +189,41 @@ local function tickPlayer(p,s,now,dt)
  local ch=p.Character
  local h=ch and ch:FindFirstChildOfClass("Humanoid")
  local root=ch and ch:FindFirstChild("HumanoidRootPart")
- if not root or not h or h.Health<=0 or s.EndTime>0 then return end
+ if not root or not h or s.EndTime>0 then return end
+ if h.Health<=0 then
+  if s.trip and s.trip>0 then root.Anchored=false end
+  clearTrip(p,s)
+  return
+ end
  local pos=root.Position
+ local candy=ch:FindFirstChild(R.candy)
+ if candy and candy:IsA("Tool") then
+  h:UnequipTools()
+  if not s.trip and now>=(s.cooldown or 0) and not root.Anchored
+    and math.abs(pos.X)<39 and pos.Y>=60 and pos.Y<90 and math.abs(-pos.Z-s.last)<28 then
+   s.trip=now
+   root.Anchored=true
+   p:SetAttribute("Aurora",now)
+  end
+ end
+ if s.trip then
+  if s.trip>0 then
+   if now-s.trip>=R.swallow then
+    ch:PivotTo(CFrame.new(R.islandX,64,12))
+    root.AssemblyLinearVelocity=Vector3.zero
+    root.Anchored=false
+    s.trip=-1
+    s.Boost=0
+    update(p,s)
+    h.WalkSpeed=16
+    p:SetAttribute("Aurora",-1)
+   end
+  elseif pos.Y<53 or math.abs(pos.X-R.islandX)>26 or math.abs(pos.Z)>26
+    or (math.abs(pos.X-R.islandX)<4 and math.abs(pos.Z+15)<2.5) then
+   move(p,s)
+  end
+  return
+ end
  local x,y,d=pos.X,pos.Y-60,-pos.Z
  if y< -8 or math.abs(x)>39 or d< -42 or d-s.last>math.max(28,dt*70+12) or d<s.Station*R.length-40 then
   move(p,s)

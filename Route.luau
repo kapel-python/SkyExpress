@@ -1,4 +1,6 @@
 local R = {
+ candy="Радужка", islandX=6000, swallow=4.65,
+ spectrum={"FF548E","FF994D","FFDF57","59F6AA","38DEFF","867AFF","EC76FF"},
  start=-25, length=180, count=6, max=10,
  names={"Депо","Мятный сад","Ветропарк","Персиковый мыс","Сиреневые сады","Полярная дуга","Маяк"},
  colors={"6CEDBA","4FE0FB","FF986F","C49AFF","65ADFF","FFCD50"},

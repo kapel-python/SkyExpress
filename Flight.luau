@@ -163,7 +163,7 @@ local function guide(dt)
  local root,h=getRoot()
  if not root or not h then return end
  local steer=0
- if gui:GetAttribute("AutoRun") and attr("EndTime")==0 and player:GetAttribute("Loaded") then
+ if attr("Aurora")==0 and gui:GetAttribute("AutoRun") and attr("EndTime")==0 and player:GetAttribute("Loaded") then
   local jump
   local pos=root.Position
   steer,jump=R.guide(-pos.Z,pos.X,R.speed(attr("Speed")),R.jump(attr("Jump")),workspace.Gravity,attr("Boost")-workspace:GetServerTimeNow())
@@ -175,7 +175,21 @@ local function guide(dt)
  end
 end
 run:BindToRenderStep("ExpressGuide",Enum.RenderPriority.Input.Value+1,guide)
+local scene
 local function animate(dt)
+ local state=attr("Aurora")
+ if state~=0 and not scene then
+  scene=require(rep:WaitForChild("Aurora"))(gui,player,pet,folder,part,burst,R)
+ end
+ if scene then
+  if state==0 or not player.Character then
+   scene.stop()
+   scene=nil
+   petPos=nil
+  elseif scene.step(state,dt) then
+   return
+  end
+ end
  local root,h=getRoot()
  if not root or not h then return end
  local now=os.clock()
@@ -222,6 +236,7 @@ local function animate(dt)
 end
 local anim=run.RenderStepped:Connect(animate)
 gui.Destroying:Connect(function()
+ if scene then scene.stop() end
  anim:Disconnect()
  run:UnbindFromRenderStep("ExpressGuide")
  folder:Destroy()

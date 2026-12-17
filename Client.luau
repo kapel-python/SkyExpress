@@ -206,7 +206,7 @@ for j=1,R.count do dots[j]=rect(bar,162*j/R.count-2,-.5,5,5,white,3) end
 local marker=rect(bar,-4,-2,8,8,gold,5)
 local bottom,bs=layer("Controls",132,42)
 bottom.AnchorPoint=A(.5,1)
-bottom.Position=UDim2.new(.5,0,1,-12)
+bottom.Position=UDim2.new(.5,0,1,-78)
 local inactive,active=C("E0E5EA"),C("49ED86")
 local autoBtn=rect(bottom,0,0,132,42,inactive,18,0,"TextButton")
 autoBtn.Name="AutoRun"
@@ -228,15 +228,15 @@ local function setAuto(on)
 end
 setAuto(false)
 local function toggle()
- if attr("EndTime")==0 then setAuto(not auto) end
+ if attr("EndTime")==0 and attr("Aurora")==0 then setAuto(not auto) end
 end
 autoBtn.Activated:Connect(toggle)
 Input.InputBegan:Connect(function(key,used)
  if intro and (key.UserInputType==Enum.UserInputType.MouseButton2 or key.UserInputType==Enum.UserInputType.Touch) then intro.moving=true end
  if used or attr("EndTime")~=0 then return end
  if key.KeyCode==Enum.KeyCode.R then toggle()
- elseif key.KeyCode==Enum.KeyCode.One then net:FireServer("Speed")
- elseif key.KeyCode==Enum.KeyCode.Two then net:FireServer("Jump") end
+ elseif key.KeyCode==Enum.KeyCode.Z then net:FireServer("Speed")
+ elseif key.KeyCode==Enum.KeyCode.X then net:FireServer("Jump") end
 end)
 
 local shadeBG=rect(gui,0,0,0,0,ink)
@@ -421,6 +421,7 @@ end
 -- Slide down to the normal player camera when leaving the depot.
 -- Default camera remains active, so reorientation works immediately in a race.
 Run:BindToRenderStep("ExpressIntro",Enum.RenderPriority.Camera.Value+1,function(dt)
+ if attr("Aurora")~=0 then intro=nil return end
  if not intro then return end
  local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
  local cam=workspace.CurrentCamera
@@ -464,6 +465,10 @@ Run:BindToRenderStep("Express",Enum.RenderPriority.Input.Value+2,function(dt)
  local root=ch and ch:FindFirstChild("HumanoidRootPart")
  if not h or not root then return end
  local now=workspace:GetServerTimeNow()
+ if attr("Aurora")~=0 then
+  if auto then setAuto(false) end
+  return
+ end
  local d=math.clamp(-root.Position.Z,0,total)
  if auto and attr("EndTime")==0 then
   h:Move(V(math.clamp(h.MoveDirection.X+(gui:GetAttribute("AssistX") or 0),-1,1),0,-1).Unit,false)

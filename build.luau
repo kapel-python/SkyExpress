@@ -26,6 +26,8 @@ new("BloomEffect",light,"Огни",{Intensity=.22,Size=20,Threshold=1.34})
 new("ColorCorrectionEffect",light,"Лето",{Saturation=.105,Contrast=.04})
 local net=game:GetService("ReplicatedStorage")
 new("ModuleScript",net,"Route",{Source=fs.readFile("Route.luau")})
+new("Tool",game:GetService("StarterPack"),R.candy,{RequiresHandle=false,CanBeDropped=false,ToolTip="Конфета Пика"})
+new("ModuleScript",net,"Aurora",{Source=fs.readFile("Aurora.luau")})
 new("RemoteEvent",net,"Courier")
 new("Script",game:GetService("ServerScriptService"),"Dispatch",{Source=fs.readFile("Server.luau")})
 local hud=new("ScreenGui",game:GetService("StarterGui"),"ExpressHUD",{ResetOnSpawn=false,DisplayOrder=5})
@@ -195,6 +197,7 @@ for j,d in R.boosts do
  end
 end
 require("./scenery")(part,orb,pillar,disk,neon,wings,new,parent)
+require("./island")(part,orb,neon,new)
 local bin=r.serializePlace(game)
 local check=r.deserializePlace(bin)
 print("Instances",#check:GetDescendants(),"bytes",#bin)

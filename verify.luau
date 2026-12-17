@@ -22,7 +22,7 @@ for i=1,6 do
  print("remaining",coins)
  assert(coins>=0)
 end
-local sources={Route="Route",Dispatch="Server",Cockpit="Client",Flight="Flight"}
+local sources={Aurora="Aurora",Route="Route",Dispatch="Server",Cockpit="Client",Flight="Flight"}
 local scripts,spawn,rotors,hurdles,bridges=0,0,0,0,0
 for _,o in game:GetDescendants() do
  if o:IsA("LuaSourceContainer") then
@@ -45,4 +45,6 @@ for _,o in game:GetDescendants() do
  end
 end
 print(scripts,spawn,rotors,hurdles,bridges)
-assert(scripts==4 and spawn==1 and rotors==4 and hurdles==10 and bridges==8)
+local candy=game:GetService("StarterPack"):FindFirstChild(R.candy)
+assert(candy and candy:IsA("Tool") and not candy.RequiresHandle and not candy.CanBeDropped)
+assert(scripts==5 and spawn==1 and rotors==4 and hurdles==10 and bridges==8)

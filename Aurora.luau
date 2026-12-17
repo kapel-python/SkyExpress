@@ -1,0 +1,203 @@
+-- Local cutscene driven by the server clock. All geometry is disposable.
+local V,T,A,C=Vector3.new,CFrame.new,CFrame.Angles,Color3.fromHex
+local function ease(t,a,b)
+ local u=math.clamp((t-a)/(b-a),0,1)
+ return u*u*(3-2*u)
+end
+return function(gui,player,pet,folder,part,burst,R)
+ local camera=workspace.CurrentCamera
+ local oldType,oldFov=camera.CameraType,camera.FieldOfView
+ local ch=player.Character
+ local root=ch:FindFirstChild("HumanoidRootPart")
+ local head=ch:FindFirstChild("Head")
+ local hand=ch:FindFirstChild("RightHand") or ch:FindFirstChild("Right Arm")
+ local shoulder=ch:FindFirstChild("RightShoulder",true) or ch:FindFirstChild("Right Shoulder",true)
+ local rest=shoulder and shoulder.C0
+ local base=root and root.CFrame
+ local fx=Instance.new("Folder")
+ fx.Parent=folder
+ local pink=Instance.new("ColorCorrectionEffect")
+ pink.Parent=camera
+ local overlay=Instance.new("ScreenGui")
+ overlay.IgnoreGuiInset=true
+ overlay.DisplayOrder=20
+ overlay.ResetOnSpawn=false
+ overlay.Parent=gui.Parent
+ local veil=Instance.new("Frame")
+ veil.BackgroundColor3=C("270F40")
+ veil.BackgroundTransparency=1
+ veil.Size=UDim2.fromScale(1,1)
+ veil.Parent=overlay
+ local title=Instance.new("TextLabel")
+ title.Size=UDim2.fromScale(.88,.09)
+ title.Position=UDim2.fromScale(.06,.18)
+ title.BackgroundTransparency=1
+ title.TextColor3=C("FFF3CA")
+ title.TextStrokeTransparency=.3
+ title.TextScaled=true
+ title.Font=Enum.Font.GothamBold
+ title.Text="Станция 0  •  Поющие облака"
+ title.Visible=false
+ title.Parent=veil
+ local function ping(rate)
+  local s=Instance.new("Sound")
+  s.SoundId="rbxasset://sounds/electronicpingshort.wav"
+  s.PlaybackSpeed=rate
+  s.Volume=.26
+  s.Parent=overlay
+  s:Play()
+  game:GetService("Debris"):AddItem(s,3)
+ end
+ local function sphere(color)
+  return part(fx,"Призма","Ball",V(1,1,1),color,T(),false)
+ end
+ local candy,band,shine=sphere("FF459B"),sphere("71FFED"),sphere("FFFFFF")
+ local giant=pet:Clone()
+ giant.Parent=fx
+ local pieces={}
+ for _,o in giant:GetChildren() do
+  local rel=giant.PrimaryPart.CFrame:ToObjectSpace(o.CFrame)
+  table.insert(pieces,{o=o,v=rel.Position,size=o.Size})
+ end
+ local mouth,tongue,jaw=sphere("351034"),sphere("FF5A97"),sphere("FF9E23")
+ local ribbons={}
+ for i=1,56 do
+  ribbons[i]=part(fx,"Спектр","Block",V(.1,.1,.1),R.spectrum[(i-1)%7+1],T(),true)
+ end
+ local restored=false
+ local function release()
+  if restored then return end
+  restored=true
+  if rest and shoulder.Parent then shoulder.C0=rest end
+  pet.Parent=folder
+  camera.CameraType=oldType
+  camera.FieldOfView=oldFov
+  fx:Destroy()
+  gui.Enabled=true
+ end
+ local function stop()
+  release()
+  gui.Enabled=true
+  pink:Destroy()
+  overlay:Destroy()
+ end
+ local arrived,lastNote,previous=nil,nil,-1
+ local function step(state,dt)
+  if not root or not root.Parent or player.Character~=ch or not head or not head.Parent then
+   release()
+   gui.Enabled=true
+   title.Visible=false
+   veil.BackgroundTransparency=1
+   pink.Enabled=false
+   return false
+  end
+  if state==-1 then
+   if not arrived then
+    if math.abs(root.Position.X-R.islandX)>30 and not restored then return true end
+    arrived=os.clock()
+    release()
+    camera.CFrame=CFrame.lookAt(root.Position+V(0,6,12),root.Position+V(0,2,-6))
+    ping(1.75)
+   end
+   gui.Enabled=false
+   local age=os.clock()-arrived
+   veil.BackgroundTransparency=ease(age,0,.65)
+   title.Visible=age<3.6
+   title.TextTransparency=ease(age,2.7,3.6)
+   title.TextStrokeTransparency=.3+.7*title.TextTransparency
+   pink.TintColor=C("FFA3EE"):Lerp(C("FFFFFF"),ease(age,0,1.4))
+   pink.Saturation=.12
+   local p=root.Position
+   local key=math.floor((p.X-R.islandX+14)/4)+1
+   if math.abs(p.Z)>3 or p.Y>65 or not R.spectrum[key] then key=nil end
+   if key and key~=lastNote then
+    ping(.8*2^(({0,2,4,5,7,9,11})[key]/12))
+    burst(p+V(0,2,0),12,R.spectrum[key])
+   end
+   lastNote=key
+   return false
+  end
+  if restored then return false end
+  gui.Enabled=false
+  pet.Parent=nil
+  camera.CameraType=Enum.CameraType.Scriptable
+  local t=math.max(0,workspace:GetServerTimeNow()-state)
+  local lift=ease(t,.06,.75)
+  local bite=ease(t,.68,.94)
+  local fly=ease(t,1.25,2.36)
+  local grow=ease(t,2.12,3.42)
+  local open=ease(t,3.18,3.88)
+  local rush=ease(t,3.92,4.52)
+  local snap=ease(t,4.39,4.58)
+  for i,beat in {.04,.86,1.25,1.49,1.73,2.38,3.4,4.15} do
+   if previous<beat and t>=beat then ping(({1,1.8,1,1.25,1.5,.85,.67,.5})[i]) end
+  end
+  previous=t
+  pink.TintColor=C("FFFFFF"):Lerp(C("FF79C6"),ease(t,.78,1.4))
+  pink.Saturation=.4*bite
+  pink.Brightness=.19*math.sin(bite*math.pi)
+  veil.BackgroundTransparency=1-ease(t,4.31,4.54)
+  local raise=lift*(1-ease(t,.9,1.38))
+  if rest then
+   shoulder.C0=T(rest.Position)*A(1.85*raise,0,-.52*raise)*rest.Rotation
+  end
+  local lips=head.CFrame*T(0,-.17,-.6)
+  local start=hand and hand.CFrame or base*T(1.4,0,0)
+  local sweet=start:Lerp(lips,ease(t,.34,.86))*A(t*3,0,.58)
+  local size=math.max(.02,1-bite)
+  candy.CFrame=sweet
+  candy.Size=V(.51,.68,.51)*size
+  band.CFrame=sweet
+  band.Size=V(.54,.19,.54)*size
+  shine.CFrame=sweet*T(.11*size,.19*size,-.18*size)
+  shine.Size=V(.11,.12,.1)*size
+  for _,o in {candy,band,shine} do o.Transparency=bite end
+  local scale=1+9.6*grow+1.25*math.sin(grow*math.pi*1.6)+1.2*open
+  local arc=math.sin(fly*math.pi)
+  local cf=base*T(1.68*(1-fly)+1.1*arc,1.4+2.6*arc+2.1*grow+.16*math.sin(t*6),
+   .25-5*fly-10*grow-1.6*open+9*rush)*A(-.16*arc,-.46*(1-fly),-.38*arc+.045*math.sin(t*5))
+  local gap=open*(1-snap)
+  for _,piece in pieces do
+   local o,v=piece.o,piece.v
+   local rot=T()
+   local dims=piece.size
+   if o.Name=="Крыло" then
+    local side=math.sign(v.X)
+    rot=A(0,0,side*(.35+.78*math.sin(t*16)))
+    v=V(side*.76,0,0)+rot:VectorToWorldSpace(V(side*.37,0,0))
+   elseif o.Name=="Клюв" then
+    v=V(0,-.11+.23*gap,.85+.14*gap)
+    dims=V(.43+.61*gap,.24,.35+.13*gap)
+   end
+   o.Size=dims*scale
+   o.CFrame=cf*T(v*scale)*rot
+  end
+  local function bill(o,y,z,w,h,b)
+   o.Transparency=1-math.min(1,gap*8)
+   o.Size=V(w*scale,math.max(.01,h*scale*gap),b*scale)
+   o.CFrame=cf*T(0,y*scale,z*scale)
+  end
+  bill(mouth,-.21,.915,1.03,.79,.22)
+  bill(tongue,-.43,1.016,.61,.22,.07)
+  bill(jaw,-.13-.47*gap,.93,.91,.2,.4)
+  for i,o in ribbons do
+   local u=(i-1)/56
+   local a=u*math.pi*4+t*3
+   local radius=1.1+u*3.2+grow*3
+   o.CFrame=base*T(math.cos(a)*radius,1+math.sin(a)*radius,-u*9+1)*A(0,0,a)
+   o.Size=V(.12,.25+radius*.17,.12)
+   o.Transparency=1-.85*bite*(1-rush)
+  end
+  local orbit=ease(t,.95,3.75)
+  local angle=-1.05+1.25*orbit
+  local zoom=math.max(1,1.17*camera.ViewportSize.Y/math.max(1,camera.ViewportSize.X))
+  local distance=(6+10*grow)*zoom
+  local eye=V(math.cos(angle)*distance,2.4+grow*2,math.sin(angle)*distance)
+  eye=eye:Lerp(V(0,2.1,-1.2),rush)
+  local aim=V(0,1.2+grow,-.4-6*orbit)
+  camera.CFrame=CFrame.lookAt(base:PointToWorldSpace(eye),base:PointToWorldSpace(aim))*A(0,0,.065*math.sin(t*4)*bite)
+  camera.FieldOfView=59+12*math.sin(grow*math.pi)+22*rush
+  return true
+ end
+ return {step=step,stop=stop}
+end
