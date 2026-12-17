@@ -144,6 +144,7 @@ local function panel(parent,w,h,r)
  o.BackgroundTransparency=.11
  return o
 end
+local shortcuts=Input.KeyboardEnabled and not Input.TouchEnabled
 local function press(button)
  button.Text=""
  button.AutoButtonColor=false
@@ -168,6 +169,8 @@ local toast=rect(info,0,75,136,24,navy,11)
 toast.BackgroundTransparency=.12
 toast.Visible=false
 local toastText=label(toast,5,1,126,22,"",white,13)
+local saveInfo=label(info,0,75,139,22,"Прогресс не сохраняется",white,12)
+new("UIStroke",saveInfo,{Thickness=1.5,Color=ink})
 local serial=0
 local function notice(text,color)
  serial+=1
@@ -175,9 +178,19 @@ local function notice(text,color)
  toastText.Text=text
  toastText.TextColor3=color or white
  toast.Visible=true
+ toast.Position=U(-30,75)
+ tween(toast,.17,{Position=U(0,75)})
+ saveInfo.Position=U(0,101)
  task.delay(1.45,function()
-  if serial==n then toast.Visible=false end
+  if serial==n then toast.Visible=false saveInfo.Position=U(0,75) end
  end)
+end
+local function phase()
+ if not p:GetAttribute("Loaded") then return "Loading" end
+ return p:GetAttribute("Phase") or "Loading"
+end
+local function buy(k)
+ if (phase()=="Lobby" or phase()=="Running") and attr(k)<R.max then net:FireServer(k) end
 end
 local upgrades={}
 for i,k in {"Speed","Jump"} do
@@ -185,58 +198,105 @@ for i,k in {"Speed","Jump"} do
  local b=rect(holder,0,0,118,44,i==1 and C("8AF2D1") or C("FFC1E0"),13,0,"TextButton")
  press(b)
  outline(b,1.5,navy)
- label(b,5,2,108,20,i==1 and "Скорость" or "Прыжок",navy,15)
+ local title=i==1 and "Скорость" or "Прыжок"
+ label(b,5,2,108,20,shortcuts and title.."  ["..i.."]" or title,navy,15)
  local val=label(b,6,22,47,19,"Ур. 0",navy,12)
  local chip=rect(b,54,22,57,18,navy,9)
  gem(chip,5,2,.42,true)
  local cost=label(chip,20,0,33,18,"20",white,13)
  upgrades[k]={panel=holder,s=scale,sub=val,cost=cost,chip=chip}
- b.Activated:Connect(function() net:FireServer(k) end)
+ b.Activated:Connect(function() buy(k) end)
 end
 
 local map,ms=layer("Route",186,36)
 local track=panel(map,186,36,12)
-local sector=label(track,6,2,37,19,"1/6",mint,13)
+local sector=label(track,6,2,37,19,"",mint,13)
 local dist=label(track,44,2,59,19,"0 м",white,13)
 local timer=label(track,103,2,77,19,"00:00.00",white,13)
+timer.Name="Timer"
 local bar=rect(track,12,25,162,4,C("617189"),2)
 local fill=rect(bar,0,0,0,4,mint,2)
 local dots={}
 for j=1,R.count do dots[j]=rect(bar,162*j/R.count-2,-.5,5,5,white,3) end
 local marker=rect(bar,-4,-2,8,8,gold,5)
-local bottom,bs=layer("Controls",132,42)
-bottom.AnchorPoint=A(.5,1)
-bottom.Position=UDim2.new(.5,0,1,-12)
-local inactive,active=C("E0E5EA"),C("49ED86")
-local autoBtn=rect(bottom,0,0,132,42,inactive,18,0,"TextButton")
-autoBtn.Name="AutoRun"
-press(autoBtn)
-local border=outline(autoBtn,1.7,C("546477"))
-local autoText=label(autoBtn,4,0,124,42,"Автобег",navy,17)
-local saveInfo=label(bottom,-54,-21,240,18,"Прогресс не сохраняется",white,13)
-new("UIStroke",saveInfo,{Thickness=1.5,Color=ink})
+local depot=panel(map,186,36,12)
+local capLobby=chick(depot,6,3,.66)
+label(depot,42,1,136,18,"Небесный экспресс",white,14)
+local departures=label(depot,42,18,136,16,"",mint,12)
+local best=panel(info,126,31,14)
+local record=label(best,5,1,116,29,"",white,13)
+record.Name="Record"
+
+-- Keep the central view and the two touch-control corners free.
+local dispatch,ds=layer("Dispatch",174,46)
+dispatch.AnchorPoint=A(.5,1)
+local boarding=rect(dispatch,0,0,174,46)
+local launch=tile(boarding,0,0,174,46,C("94FFDA"),C("18DEAC"),true)
+launch.Name="Start"
+label(launch,9,2,120,42,shortcuts and "На старт [E]" or "На старт",ink,18)
+chevrons(launch,133,8,0)
+
+local itinerary,gs=layer("Itinerary",272,51)
+itinerary.AnchorPoint=A(.5,1)
+local board=panel(itinerary,272,51,14)
+local stripe=rect(board,9,10,4,31,mint,2)
+local destination=label(board,19,3,242,22,"",mint,16)
+local tip=label(board,19,25,242,21,"",white,14)
+tip.Name="Mission"
+
+local exit,xs=layer("Leave",118,40)
+local leave=rect(exit,0,0,118,40,navy,14,0,"TextButton")
+leave.Name="LeaveButton"
+press(leave)
+local leaveLabel=label(leave,4,1,110,23,"",white,15)
+local leaveSub=label(leave,4,23,110,14,"",ice,11)
+local parcel,ps=layer("Fragile",136,42)
+local seal=panel(parcel,136,42,13)
+outline(seal,1.5,gold)
+label(seal,4,2,128,20,"Хрупкий груз",gold,14)
+label(seal,4,20,128,18,"Без падений  +"..R.fragileBonus,white,12)
+
+local signal,ss=layer("Signal",150,78)
+signal.AnchorPoint=A(.5,.5)
+signal.Visible=false
+local number=label(signal,0,0,150,78,"",gold,67)
+number.Name="Count"
+new("UIStroke",number,{Thickness=3,Color=ink})
+
 local intro
-local auto=false
-local function setAuto(on)
- auto=on
- gui:SetAttribute("AutoRun",on)
- autoBtn.BackgroundColor3=on and active or inactive
- border.Color=on and C("099049") or C("546477")
- border.Thickness=on and 2.5 or 1.7
- autoText.Text=on and "✓ Автобег" or "Автобег"
- autoText.TextColor3=on and C("054C2E") or navy
+local function depart()
+ if phase()=="Lobby" then net:FireServer("start")
+ elseif phase()=="Finished" then net:FireServer("again") end
 end
-setAuto(false)
-local function toggle()
- if attr("EndTime")==0 then setAuto(not auto) end
+local confirmUntil=0
+local function disarm()
+ confirmUntil=0
+ leave.BackgroundColor3=navy
+ leaveLabel.Text=shortcuts and "В депо  [Q]" or "В депо"
+ leaveSub.Text="Прервать рейс"
 end
-autoBtn.Activated:Connect(toggle)
+local function requestExit()
+ if phase()~="Running" then return end
+ if os.clock()<confirmUntil then
+  disarm()
+  net:FireServer("lobby")
+ else
+  confirmUntil=os.clock()+3
+  leave.BackgroundColor3=C("A02F52")
+  leaveLabel.Text="Ещё раз?"
+  leaveSub.Text="Этапы сбросятся"
+ end
+end
+disarm()
+launch.Activated:Connect(depart)
+leave.Activated:Connect(requestExit)
 Input.InputBegan:Connect(function(key,used)
- if intro and (key.UserInputType==Enum.UserInputType.MouseButton2 or key.UserInputType==Enum.UserInputType.Touch) then intro.moving=true end
- if used or attr("EndTime")~=0 then return end
- if key.KeyCode==Enum.KeyCode.R then toggle()
- elseif key.KeyCode==Enum.KeyCode.One then net:FireServer("Speed")
- elseif key.KeyCode==Enum.KeyCode.Two then net:FireServer("Jump") end
+ if intro and (key.UserInputType==Enum.UserInputType.MouseButton2 or key.UserInputType==Enum.UserInputType.Touch) then intro=nil end
+ if used then return end
+ if key.KeyCode==Enum.KeyCode.E then depart()
+ elseif key.KeyCode==Enum.KeyCode.Q then requestExit()
+ elseif key.KeyCode==Enum.KeyCode.One then buy("Speed")
+ elseif key.KeyCode==Enum.KeyCode.Two then buy("Jump") end
 end)
 
 local shadeBG=rect(gui,0,0,0,0,ink)
@@ -263,14 +323,26 @@ local reward=rect(card,20,185,384,57,ink,16)
 gem(reward,18,9,1.2,true)
 local earnings=label(reward,61,2,310,30,"",gold,22)
 local bonus=label(reward,61,31,310,20,"",white,14)
+bonus.Name="Bonus"
 local capResult=chick(card,24,249,1)
 local unlock=label(card,78,250,326,42,"",ink,17)
 local retry=tile(card,20,300,384,44,C("9AFFDB"),C("16E49C"),true)
-label(retry,9,1,341,42,"Следующая доставка",ink,21)
+retry.Name="FinishButton"
+label(retry,9,1,341,42,shortcuts and "Вернуться в депо  [E]" or "Вернуться в депо",ink,21)
 chevrons(retry,339,7,0)
-retry.Activated:Connect(function() net:FireServer("again") end)
+retry.Activated:Connect(depart)
 
 local compactStart=false
+local function placeCards()
+ local lobby=phase()=="Lobby"
+ -- On narrow phones lift both panels above the jump and movement buttons.
+ local area=gui.AbsoluteSize
+ local margin=math.min(area.X,area.Y)>500 and 170 or 100
+ local inset=if Input.TouchEnabled and area.X<272*gs.Scale+2*margin then margin+4 else 14
+ dispatch.Position=UDim2.new(.5,0,1,-inset)
+ itinerary.Position=UDim2.new(.5,0,1,-inset-(lobby and 10+46*ds.Scale or 0))
+ parcel.Position=U(gui.AbsoluteSize.X-11-136*ps.Scale,exit.Position.Y.Offset+(phase()=="Running" and 48*xs.Scale or 0))
+end
 local function resize()
  local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
  if w<1 or h<1 then return end
@@ -309,7 +381,17 @@ local function resize()
  for _,u in upgrades do u.s.Scale=s end
  infoScale.Scale=math.clamp(math.min(h/435,w/700),.82,1.04)
  info.Position=U(11,math.max(topHeight+7,y+44*s+11,math.min(150,h*.21)))
- bs.Scale=math.clamp(math.min(w/440,h/420),.86,1.04)
+ local edgeY=math.max(topHeight+7,y+44*s+11)
+ xs.Scale=infoScale.Scale
+ exit.Position=U(w-11-118*xs.Scale,edgeY)
+ ps.Scale=math.min(infoScale.Scale,(w-32)/262)
+ ss.Scale=math.clamp(h/520,.68,1.16)
+ local signalY=math.max(h*.34,edgeY+40*ss.Scale)
+ if w<2*(11+136*ps.Scale)+150*ss.Scale then signalY=math.max(signalY,edgeY+94*xs.Scale+40*ss.Scale) end
+ signal.Position=UDim2.new(.5,0,0,signalY)
+ gs.Scale=math.clamp(math.min((w-114)/272,h/410),.74,1.15)
+ ds.Scale=math.clamp(math.min((w-158)/174,h/390),.86,1.15)
+ placeCards()
  rs.Scale=math.min(1.18,(w-26)/424,math.max(.1,(h-30)/362))
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
@@ -356,6 +438,17 @@ local function moneyText(n)
  if n%10>=2 and n%10<=4 then return n.." монеты" end
  return n.." монет"
 end
+local lastPhase,lastStage
+local welcomed=false
+local bumpNumber=bounce(number)
+local function countdown(text,color,rate)
+ if signal.Visible and number.Text==text then return end
+ signal.Visible=true
+ number.Text=text
+ number.TextColor3=color
+ bumpNumber()
+ sound(rate)
+end
 local function refresh()
  local money,wins=attr("Coins"),attr("Wins")
  wallet.Text=tostring(money)
@@ -377,19 +470,67 @@ local function refresh()
  local goal=sparks<5 and 5 or sparks<25 and 25 or sparks<50 and 50 or #R.items
  sparksText.Text=sparks.."/"..goal
  saveInfo.Visible=p:GetAttribute("NoSave")==true
- local finished=attr("EndTime")>0
-
- local justFinished=finished and not results.Visible
- for _,o in {info,upgrades.Speed.panel,upgrades.Jump.panel,map,bottom} do o.Visible=not finished end
+ local mode=phase()
+ local lobby,running,finished=mode=="Lobby",mode=="Running",mode=="Finished"
+ local loaded=mode~="Loading"
+ local fragile=attr("Fragile")==true
+ local stage=math.min(i+1,R.count)
+ local changed=lastPhase~=mode
+ if changed then
+  disarm()
+  signal.Visible=false
+  placeCards()
+  if lobby then
+   boarding.Position=U(0,20)
+   tween(boarding,.4,{Position=U(0,0)},Enum.EasingStyle.Back)
+  elseif finished then celebrate() end
+ end
+ if changed or stage~=lastStage then
+  board.Position=U(0,20)
+  tween(board,.32,{Position=U(0,0)},Enum.EasingStyle.Back)
+ end
+ lastPhase,lastStage=mode,stage
+ info.Visible=loaded and not finished
+ for _,u in upgrades do u.panel.Visible=lobby or running end
+ map.Visible=loaded and not finished
+ depot.Visible=lobby
+ best.Visible=lobby
+ track.Visible=not lobby
+ sparksBox.Visible=not lobby
+ exit.Visible=running
+ parcel.Visible=loaded and not finished and fragile
+ dispatch.Visible=lobby
+ itinerary.Visible=not finished
  results.Visible=finished
  shadeBG.Visible=finished
- if finished then
-  if justFinished then setAuto(false) celebrate() end
-  summary.Text="Рейс №"..wins.."    •    Искры "..sparks.."/"..#R.items.."    •    Этапы с бонусом "..attr("Perfect").."/"..R.count
+ if not loaded then
+  destination.Text="Небесный экспресс"
+  tip.Text="Загружаем профиль…"
+ elseif lobby then
+  departures.Text="ДЕПО   •   Доставок "..wins
+  if not welcomed then
+   welcomed=true
+   notice("Добро пожаловать!",mint)
+  end
+  capLobby(wins)
+  record.Text=attr("Best")>0 and "Рекорд  "..clock(attr("Best")) or "Рекорда пока нет"
+  stripe.BackgroundColor3=mint
+  destination.TextColor3=mint
+  destination.Text="Доставь заряд на маяк  •  "..R.count.." этапов"
+  tip.Text=fragile and "Донеси груз без падений" or "← Тренировка   •   Хрупкий груз →"
+ elseif not finished then
+  local tint=C(R.colors[stage])
+  stripe.BackgroundColor3=tint
+  destination.TextColor3=tint
+  local count=attr("SectionSparks")
+  destination.Text=R.names[stage+1].."   •   "..(count>=10 and "Бонус за искры" or count.."/10 искр")
+  tip.Text=R.missions[stage]
+ else
+  summary.Text="Искры "..sparks.."/"..#R.items.."   •   Бонусы "..attr("Perfect").."/"..R.count.."   •   Падения "..attr("Falls")
   finalTime.Text=clock(attr("EndTime"))
   personal.Text=attr("PB")==true and "Новый личный рекорд!" or "Личный рекорд    "..clock(attr("Best"))
   earnings.Text="За рейс  +"..moneyText(attr("Earned"))
-  bonus.Text="В том числе за финиш  +"..attr("Bonus")
+  bonus.Text=fragile and "В том числе за хрупкий груз  +"..R.fragileBonus or "В том числе за финиш  +"..attr("Bonus")
   capResult(wins)
   local hat=R.hats[wins]
   if hat then unlock.Text="Новая кепка Пика «"..hat.."»!"
@@ -410,35 +551,38 @@ local function face()
  local cam=workspace.CurrentCamera
  if root and cam then
   local at=root.Position
-  if attr("Start")==0 and attr("Station")==0 and not auto then
-   intro={start=os.clock(),blend=0}
-  else
-   intro=nil
-  end
+  intro=if phase()=="Lobby" then 0 else nil
   cam.CFrame=CFrame.lookAt(at+V(0,5.5,11),at+V(0,1.5,-4))
  end
 end
--- Slide down to the normal player camera when leaving the depot.
--- Default camera remains active, so reorientation works immediately in a race.
+-- A short arrival shot. Give camera control back immediately on movement.
 Run:BindToRenderStep("ExpressIntro",Enum.RenderPriority.Camera.Value+1,function(dt)
  if not intro then return end
  local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
  local cam=workspace.CurrentCamera
- if not root or not cam or attr("EndTime")>0 then intro=nil return end
+ if not root or not cam or phase()~="Lobby" then intro=nil return end
  local pos=root.Position
- if pos.Z<0 or pos.Z>36 then intro=nil return end
- if auto or os.clock()-intro.start>8 or math.abs(pos.Z+R.start)>.6 or math.abs(pos.X)>.6 then intro.moving=true end
- if intro.moving then intro.blend=math.min(1,intro.blend+dt*2) end
- local t=intro.blend
- local t2=t*t*(3-2*t)
- local high=compactStart and 5.85 or 5.6
- local start=CFrame.lookAt(pos+V(0,6,18),pos+V(0,high,0))
- local target=CFrame.lookAt(pos+V(0,4.6,12),pos+V(0,1.5,0))
- cam.CFrame=start:Lerp(target,t2)
+ if math.abs(pos.Z+R.start)>.65 or math.abs(pos.X)>.65 then intro=nil return end
+ intro+=dt
+ local t=math.clamp(intro/2.1,0,1)
+ local angle=1-t*t*(3-2*t)
+ local extra=compactStart and 4 or 7
+ cam.CFrame=CFrame.lookAt(pos+V(-4*angle,5.5+5*angle,11+angle*extra),pos+V(0,1.5,-4))
  if t>=1 then intro=nil end
 end)
+local brokenUntil=0
 net.OnClientEvent:Connect(function(kind,a,b,c)
  if kind=="face" then task.defer(face)
+ elseif kind=="fragile" then
+  sound(1.37)
+  notice("Груз на борту",gold)
+ elseif kind=="broken" then
+  brokenUntil=os.clock()+2
+  notice("Груз разбит • Беги дальше",C("FFCAD4"))
+ elseif kind=="depot" then
+  notice("Нажми «На старт»",mint)
+ elseif kind=="back" and os.clock()>=brokenUntil then
+  notice("Возврат к станции",ice)
  elseif kind=="pick" then
   sound(1.25+(a%6)*.1)
   bumpWallet()
@@ -455,29 +599,39 @@ net.OnClientEvent:Connect(function(kind,a,b,c)
   notice("Этап "..a.."  +"..b,gold)
  elseif kind=="restart" then
   toast.Visible=false
+  saveInfo.Position=U(0,75)
  end
 end)
 if p:GetAttribute("Loaded") then face() else p:GetAttributeChangedSignal("Loaded"):Once(face) end
-Run:BindToRenderStep("Express",Enum.RenderPriority.Input.Value+2,function(dt)
- local ch=p.Character
- local h=ch and ch:FindFirstChildOfClass("Humanoid")
- local root=ch and ch:FindFirstChild("HumanoidRootPart")
- if not h or not root then return end
+Run:BindToRenderStep("Express",Enum.RenderPriority.Camera.Value+2,function(dt)
+ if confirmUntil>0 and os.clock()>=confirmUntil then disarm() end
  local now=workspace:GetServerTimeNow()
- local d=math.clamp(-root.Position.Z,0,total)
- if auto and attr("EndTime")==0 then
-  h:Move(V(math.clamp(h.MoveDirection.X+(gui:GetAttribute("AssistX") or 0),-1,1),0,-1).Unit,false)
+ local start=attr("Start")
+ local elapsed=now-start
+ -- Use one clock for the cue and the timer even if the go event arrives first.
+ if lastPhase=="Countdown" and start>0 then
+  local n=math.clamp(math.ceil(-elapsed),1,3)
+  countdown(tostring(n),gold,1.22-n*.1)
+ elseif lastPhase=="Running" and start>0 and elapsed<.7 then
+  countdown("Вперёд!",mint,1.7)
+ else
+  signal.Visible=false
  end
  local boost=attr("Boost")>now
  local cam=workspace.CurrentCamera
- if cam then cam.FieldOfView+=(70+(boost and 10 or 0)+attr("Speed")*.45-cam.FieldOfView)*math.min(1,dt*6) end
- if results.Visible then return end
+ if cam then
+  local fov=if lastPhase=="Running" then 70+attr("Speed")*.22+(boost and 7 or 0) elseif lastPhase=="Countdown" then 64 else 70
+  cam.FieldOfView+=(fov-cam.FieldOfView)*(1-math.exp(-dt*6))
+ end
+ if lastPhase~="Running" and lastPhase~="Countdown" then return end
+ local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+ if not root then return end
+ local d=math.clamp(-root.Position.Z,0,total)
  local advance=162*d/total
  fill.Size=U(advance,4)
  marker.Position=U(advance-4,-2)
  marker.BackgroundColor3=boost and mint or gold
  dist.Text=math.floor(d).." м"
  dist.TextColor3=boost and gold or mint
- local start=attr("Start")
- timer.Text=clock(start>0 and now-start or 0)
+ timer.Text=clock(start>0 and elapsed or 0)
 end)

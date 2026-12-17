@@ -11,7 +11,7 @@ local function new(kind,parent,name,props)
 end
 local game=r.Instance.new("DataModel")
 local w=game:GetService("Workspace")
-w.Gravity=160
+w.Gravity=R.gravity
 w.FallenPartsDestroyHeight=-42
 w.StreamingEnabled=false
 local light=game:GetService("Lighting")
@@ -79,7 +79,7 @@ local function wings(x,y,d,s)
  end
 end
 local function arch(d,i,c)
- local coat=({teal,"02B980","129FEC","FF5F4F","9A53ED","465DF9","FF8235"})[i+1]
+ local coat=({teal,"02B980","129FEC","FF5F4F","9A53ED","465DF9","FF8235","5941CC","B43DCA","F55C81","F28B19"})[i+1]
  local height=if i==0 then 16 else 19
  for _,k in sides do
   local x=k*17
@@ -104,7 +104,7 @@ local function arch(d,i,c)
  end
  part("Арка",0,height,d,31,4.75,4.6,coat)
  part("Рамка",0,height,d-1.95,29.3,4.5,1.2,white)
- local txt=if i==0 then "СТАРТ" elseif i==6 then "ФИНИШ   •   МАЯК" else string.format("%02d",i).."   •   "..R.names[i+1]
+ local txt=if i==0 then "СТАРТ" elseif i==R.count then "ФИНИШ   •   МАЯК" else string.format("%02d",i).."   •   "..R.names[i+1]
  sign(0,height,d-2.45,28.2,3.72,txt,white)
  neon(0,height-2.4,d,27,.3,2.6,c)
  wings(0,height+4.43,d-1.82,.94)
@@ -116,77 +116,155 @@ local function arch(d,i,c)
  end
  for _,k in sides do neon(0,.045,d+k*2.15,30,.09,.55,c) end
 end
-local roadColors={"506CBB","4776C8","7466B7","6656B4","436BC4","5662AD"}
-local function road(a,b,c,idx)
- local d,l=(a+b)/2,b-a
- part("Полотно",0,-1,d,32,2,l,roadColors[idx],true)
- part("Шасси",0,-3,d,26,2,l,ink)
+local roadColors={"506CBB","4776C8","7466B7","6656B4","436BC4","286BAE","393E84","512A8D","9D476F","465593"}
+local function road(base,deck,c,idx)
+ local x,y,w=deck.x,deck.y,deck.width
+ local d,l=base+(deck.from+deck.to)/2,deck.to-deck.from
+ local wide=w==32
+ local edge=wide and 1 or .42
+ part("Полотно",x,y-1,d,w,2,l,roadColors[idx],true)
+ part("Шасси",x,y-2.85,d,w*.84,1.7,l-.4,ink)
  for _,k in sides do
-  part("Кромка",k*15,-.15,d,2,.34,l,white,true)
-  neon(k*16,.04,d,.38,.16,l,c)
-  part("Борт",k*15,-1.7,d,2,2.4,l,ink)
-  part("Рельс",k*15,-1,d,2.1,.38,l,c)
-  part("Обочина",k*13.47,.014,d,1,.028,l,c)
-  part("Разметка",k*12.32,.014,d,.23,.028,l,white)
+  local rim=x+k*(w/2-edge)
+  part("Кромка",rim,y-.15,d,edge*2,.34,l,white)
+  neon(x+k*w/2,y-.08,d,.23,.19,l,c)
+  part("Борт",rim,y-1.6,d,edge*2,2.4,l,ink)
+  part("Рельс",rim,y-1,d,edge*2+.1,.38,l,c)
+  if wide then
+   part("Обочина",k*13.47,y+.014,d,1,.028,l,c)
+   part("Разметка",k*12.32,y+.014,d,.23,.028,l,white)
+  end
   for j=1,math.floor(l/12) do
-   local dd=a+j*12-6
-   part("Штрих",k*5,.017,dd,.29,.034,4.5,"B3D9FF")
-   part("Бордюр",k*15,.037,dd,1.7,.034,6,c)
+   local dd=base+deck.from+j*12-6
+   if wide then part("Штрих",k*5,y+.017,dd,.29,.034,4.5,"B3D9FF") end
+   part("Бордюр",rim,y+.037,dd,1.7*edge,.034,6,c)
   end
  end
 end
-road(-42,0,mint,1)
-road(1080,1130,gold,6)
+local function takeoff(deck,d)
+ local y=deck.y
+ neon(deck.x,y+.052,d-.32,deck.width,.104,.64,red)
+ local n=math.floor(deck.width/4)
+ for j=-n+1,n-1 do
+  part("Опасность",deck.x+2*j,y+.052,d-1.66,1.06,.104,1.7,lemon,false,A(0,-.4,0))
+ end
+end
+local function landing(deck,d)
+ neon(deck.x,deck.y+.052,d+.25,deck.width,.104,.5,mint)
+ for _,k in sides do
+  part("Стрелка",deck.x+k*.85,deck.y+.06,d+2,2.3,.12,.74,mint,false,A(0,-k*.56,0))
+ end
+end
+local lifts=new("Folder",parent,"Подъёмники")
+local function cargo(deck,d,b)
+ local x,w,h=deck.x,deck.width,b.height
+ local tall=b.lane~=nil
+ if tall then
+  w=2*math.abs(b.lane)
+  x=math.sign(b.lane)*(w/2-16)
+  h=13.5
+ end
+ local y=deck.y
+ local load=part("Груз",x,y+h/2,d,w,h,2,"C43455",true)
+ if b.period then
+  -- The whole animated face lives on one solid part. Its top never goes
+  -- above the authored height, even at the crest of the cycle.
+  load.Parent=lifts
+  load:SetAttribute("Period",b.period)
+  local gui=new("SurfaceGui",load,"Сигнал",{Face=E.NormalId.Back,CanvasSize=r.Vector2.new(960,112),LightInfluence=0})
+  for j=0,11 do
+   for _,k in sides do
+    new("Frame",gui,"Стрелка",{Size=r.UDim2.fromOffset(36,12),Position=r.UDim2.fromOffset(22+j*80+14*k,24),
+     BackgroundColor3=C(white),BorderSizePixel=0,Rotation=k*32})
+   end
+  end
+  new("Frame",gui,"Лента",{Size=r.UDim2.fromOffset(960,7),BackgroundColor3=C(lemon),BorderSizePixel=0})
+  for _,k in sides do
+   part("Привод",k*16.5,y+2,d,1,6,2.4,ink)
+   for i=1,4 do neon(k*16.5,y+i,d-1.22,.64,.48,.12,if i==4 then red else lemon) end
+  end
+  takeoff(deck,d-2.4)
+  return
+ end
+ part("Бампер",x,y+h*.5,d-1.04,w-.4,h*.82,.2,red)
+ part("Крышка",x,y+h-.05,d,w+.18,.27,2.3,"FF8868")
+ if tall then
+  -- Point to the open side from a distance, even when the floor is hidden.
+  part("Панель",x,y+7,d-1.22,w-3,8.5,.4,ink)
+  for _,side in sides do
+   neon(x,y+7+4.4*side,d-1.43,w-3,.32,.16,gold)
+   for j=-1,1 do
+    neon(x+4*j,y+7+1.23*side,d-1.49,3.8,1,.16,mint,A(0,0,-side*math.sign(b.lane)*.78))
+   end
+  end
+ else
+  local n=math.floor(w/4)-1
+  for j=-n,n do
+   part("Шеврон",x+2*j,y+h*.5,d-1.17,.92,h*.675,.09,white,false,A(0,0,-.36))
+  end
+ end
+ for _,k in sides do
+  local rim=x+(w*.5-.14)*k
+  part("Уголок",rim,y+h/2,d,.52,h,2.45,ink)
+  neon(rim,y+h+.03,d,.62,.34,2.52,lemon)
+  if tall then
+   local side=math.sign(b.lane)
+   for j=-1,1 do
+    part("Стрелка",b.lane-.5*side,y+.06,d+j*2-4+k*.68,2,.12,.66,mint,false,A(0,k*side*.8,0))
+   end
+  end
+ end
+ if not tall then takeoff(deck,d-2.4) end
+end
+local function halo(x,y,d)
+ -- Open at the bottom to keep the takeoff stripes and landing edge visible.
+ for j=-6,6 do
+  local a=j*pi/9
+  local px,py=x+math.sin(a)*6.8,y+math.cos(a)*6.8
+  local rot=A(0,0,-a)
+  part("Сегмент кольца",px,py,d,2.46,.86,.92,gold,false,rot)
+  neon(px,py,d-.51,2.18,.38,.16,j%3==0 and white or lemon,rot)
+ end
+end
+local finish=R.count*R.length
+road(0,{from=-42,to=0,width=32,x=0,y=0},mint,1)
+road(finish,{from=0,to=50,width=32,x=0,y=0},gold,R.count)
 new("SpawnLocation",parent,"Отправление",{Size=V(8,1,8),Anchored=true,Neutral=true,Duration=0,Transparency=1,CFrame=CF(0,59.5,-R.start)})
 arch(0,0,mint)
-for i=1,6 do
- local a,c=(i-1)*180,R.colors[i]
- if i<3 then road(a,a+180,c,i) else
-  local gap=(i-2)*3+2
-  road(a,a+96-gap/2,c,i)
-  road(a+96+gap/2,a+180,c,i)
-  for _,k in sides do
-   part("Обход",k*12,-.5,a+96,8,1,gap,white,true)
-   part("Мостик",k*12,.02,a+96,7.2,.04,gap,teal)
-   neon(k*8.15,.048,a+96,.45,.096,gap,mint)
-   for _,j in sides do
-    part("Стрелка",k*12+j*.89,.065,a+96,2.45,.07,.84,white,false,A(0,-j*.6,0))
+for i,stage in R.stages do
+ local base,c=(i-1)*R.length,R.colors[i]
+ for _,deck in stage.decks do road(base,deck,c,i) end
+ local section=1
+ for _,b in ipairs(stage) do
+  local deck=stage.decks[section]
+  if b.gap then
+   takeoff(deck,base+deck.to)
+   section+=1
+   landing(stage.decks[section],base+stage.decks[section].from)
+   if stage.rings then
+    local spark=R.items[(i-1)*14+b.at/12]
+    halo(spark.x,spark.y,base+b.at)
    end
-   neon(0,.046,a+96+k*(gap/2+.5),16,.092,1,red)
-  end
-  for j=-3,3 do
-   part("Опасность",2*j,.041,a+94-gap/2,1.2,.08,1.81,lemon,false,A(0,-.4,0))
+  else
+   cargo(deck,base+b.at,b)
   end
  end
- if i>=2 then
-  for _,d in {a+60,a+132} do
-   local h=.8*i+.6
-   part("Груз",0,h/2,d,14,h,2,"C43455",true)
-   part("Бампер",0,h*.5,d-1.04,13.8,h*.82,.2,red)
-   part("Крышка",0,h-.05,d,14.18,.27,2.3,"FF8868")
-   for j=-3,3 do
-    part("Шеврон",1.94*j,h/2,d-1.17,.92,h*.675,.09,white,false,A(0,0,-.36))
-   end
+ local express=stage.express
+ if express then
+  road(base,express,gold,i)
+  landing(express,base+express.from)
+  takeoff(express,base+express.to)
+  for _,at in {express.from+6,express.to-6} do
    for _,k in sides do
-    part("Уголок",6.86*k,h/2,d,.52,h,2.45,ink)
-    neon(6.86*k,h+.03,d,.62,.34,2.52,lemon)
-    for _,j in sides do
-     part("Стрелка",9.86*k+j*.9,.05,d-2,2.55,.1,.84,mint,false,A(0,-j*.6,0))
-    end
+    neon(express.x+.9*k,express.y+.07,base+at,2.6,.14,.8,lemon,A(0,-k*.55,0))
    end
   end
+  sign(10,14,base+36,12,2.35,"ЭКСПРЕСС   •   14 м",lemon)
  end
- for j=1,5 do
-  local d=a+j*34-10
-  for _,k in sides do
-   part("Метка",k*15.5,1,d,.75,2,.75,ink)
-   neon(k*15.5,2,d,.84,.53,.84,c)
-  end
- end
- arch(a+180,i,c)
+ arch(base+R.length,i,c)
 end
 for j,d in R.boosts do
- local x= j%2==0 and 0 or (j==1 and 0 or (math.ceil(j/2)%2==0 and 6 or -6))
+ local x=R.boostX(j)
  part("Разгон",x,.04,d,8,.08,10,ink)
  part("Турбина",x,.09,d,7.4,.08,9.4,"058BA8")
  for _,k in sides do

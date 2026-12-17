@@ -1,4 +1,4 @@
--- Local-only motion, companion, collectibles and optional running assistance.
+-- Local visuals only. Movement and jumping are always driven by the player.
 local players=game:GetService("Players")
 local run=game:GetService("RunService")
 local rep=game:GetService("ReplicatedStorage")
@@ -38,7 +38,6 @@ end
 local function model(name)
  local m=Instance.new("Model")
  m.Name=name
- m.Parent=folder
  return m
 end
 local function attr(k) return player:GetAttribute(k) or 0 end
@@ -70,12 +69,12 @@ local hat=ball("Кепка",0,.65,0,1.66,.78,1.67,"22CEFF")
 ball("Пуговка",0,1.06,0,.24,.14,.24,white)
 ball("Значок",0,.8,.76,.32,.32,.12,white)
 ball("Клюв",0,-.11,.85,.43,.24,.35,"FF822B")
-local wings={}
+local wings,eyes,glints,feet={},{},{},{}
 for _,side in {-1,1} do
- ball("Глаз",side*.37,.12,.74,.195,.275,.16,ink)
- ball("Блик",side*.37-.02,.17,.81,.068,.07,.058,white)
+ eyes[side]=ball("Глаз",side*.37,.12,.74,.195,.275,.16,ink)
+ glints[side]=ball("Блик",side*.37-.02,.17,.81,.068,.07,.058,white)
  ball("Щёчка",side*.57,-.085,.6,.21,.115,.14,"FF957F")
- ball("Лапка",side*.31,-.74,.19,.33,.23,.47,honey)
+ feet[side]=ball("Лапка",side*.31,-.74,.19,.33,.23,.47,honey)
  wings[side]=ball("Крыло",side*.96,.05,0,.87,.41,.69,white)
 end
 local function paint()
@@ -85,46 +84,117 @@ local function paint()
 end
 paint()
 player:GetAttributeChangedSignal("Wins"):Connect(paint)
+
+-- The courier bag rides the animated torso, without writing to rig joints or physics.
+local bag=model("Почтовая сумка")
+local function panel(name,x,y,z,w,h,b,col,angle,glow)
+ return part(bag,name,"Block",V(w,h,b),col,T(x,y,z)*A(0,0,angle or 0),glow)
+end
+local case=panel("Корпус",0,0,0,1.43,1.16,.52,"2453B5")
+bag.PrimaryPart=case
+local flap=panel("Клапан",0,.23,.26,1.47,.65,.1,"27CAFF")
+panel("Конверт",0,0,.33,.92,.6,.08,white)
+local feathers={}
+for _,side in {-1,1} do
+ panel("Ремешок",side*.59,0,.32,.11,1.16,.08,ink)
+ panel("Застёжка",side*.59,-.18,.37,.18,.18,.06,lemon)
+ panel("Сгиб",side*.22,.12,.38,.55,.06,.04,"FF586F",.55*side)
+ feathers[side]={}
+ for i=1,3 do
+  feathers[side][i]=panel("Перо",0,0,0,1.34-.21*i,.18,.14,if i==3 then "78FFF5" else white)
+ end
+end
+local gem=panel("Кристалл",0,0,.44,.33,.33,.28,"56F7FF",math.pi/4,true)
+local precious,prompt
+local function cargo()
+ local intact=player:GetAttribute("Fragile")==true
+ if intact==precious then return end
+ precious=intact
+ if prompt then prompt.Enabled=not intact end
+ case.Color=C(intact and "F68E18" or "2453B5")
+ flap.Color=C(intact and "FFE257" or "27CAFF")
+ gem.Transparency=intact and 0 or 1
+end
+cargo()
+player:GetAttributeChangedSignal("Fragile"):Connect(cargo)
+
+-- Only allocate enough models for the currently visible stretch of track.
+local pool={normal={},high={}}
 local coins={}
 for j,item in R.items do
- local pos=V(item.x,60+item.y,-item.d)
- local m=model(if item.high then "Суперискра" else "Искра")
- local size=if item.high then 1.22 else 1
- local rim=part(m,"Кант","Cylinder",V(.37,2.1,2.1)*size,item.high and "F25B46" or "ED8410",T(pos))
- m.PrimaryPart=rim
- part(m,"Золото","Cylinder",V(.42,1.85,1.85)*size,item.high and "FFAB26" or "FFDA27",T(pos))
- part(m,"Искра","Block",V(.48,.88,.88)*size,item.high and white or "FFF596",T(pos)*A(.785,0,0),true)
- if item.high then
+ coins[j]={at=V(item.x,60+item.y,-item.d),got=false,pool=item.high and pool.high or pool.normal}
+end
+local function makeCoin(high)
+ local m=model(if high then "Суперискра" else "Искра")
+ local size=if high then 1.22 else 1
+ m.PrimaryPart=part(m,"Кант","Cylinder",V(.37,2.1,2.1)*size,high and "F25B46" or "ED8410",T())
+ part(m,"Золото","Cylinder",V(.42,1.85,1.85)*size,high and "FFAB26" or "FFDA27",T())
+ part(m,"Искра","Block",V(.48,.88,.88)*size,high and white or "FFF596",A(.785,0,0),true)
+ if high then
   for _,side in {-1,1} do
-   part(m,"Крылья","Block",V(.22,.43,1.2),white,T(pos+V(0,.15,side*1.52))*A(-side*.28,0,0))
-   part(m,"Крылья","Block",V(.21,.32,.74),white,T(pos+V(0,-.25,side*1.36))*A(-side*.28,0,0))
+   part(m,"Крылья","Block",V(.22,.43,1.2),white,T(0,.15,side*1.52)*A(-side*.28,0,0))
+   part(m,"Крылья","Block",V(.21,.32,.74),white,T(0,-.25,side*1.36)*A(-side*.28,0,0))
   end
  end
- m.Parent=nil
- coins[j]={m=m,at=pos,got=false}
+ return m
+end
+local function release(coin)
+ if not coin.m then return end
+ coin.m.Parent=nil
+ table.insert(coin.pool,coin.m)
+ coin.m=nil
+end
+local function pickups(pos,now,show)
+ for j,coin in coins do
+  if show and not coin.got and math.abs(pos.Z-coin.at.Z)<162 then
+   local high=R.items[j].high
+   if not coin.m then coin.m=table.remove(coin.pool) or makeCoin(high) end
+   local phase=now*3+j*.58
+   local y=(high and .43 or .25)*math.sin(phase)
+   local roll=if high then math.sin(phase*1.7)*.23 else .09
+   coin.m:PivotTo(T(coin.at+V(0,y,0))*A(0,math.pi*.5+math.sin(now*2.8+j*.42)*.74,roll))
+   if not coin.m.Parent then coin.m.Parent=folder end
+  elseif coin.m then release(coin) end
+ end
+end
+
+local trails={}
+local airborne,airTime,lastPos,petPos,broken
+local excited,flip,nod,land,spread,stride=0,-1,-1,-1,0,0
+local function resetMotion()
+ airborne,airTime,lastPos,petPos=nil,0,nil,nil
+ excited,flip,nod,land,spread,stride=0,-1,-1,-1,0,0
+ for _,line in trails do line:Clear() end
 end
 -- Track individual pickups via the same reliable remote as the HUD.
-local excited=0
 net.OnClientEvent:Connect(function(kind,a)
  local root=getRoot()
+ local now=os.clock()
  if kind=="pick" then
   local item=coins[a]
-  if not item then return end
+  if not item or item.got then return end
   item.got=true
-  item.m.Parent=nil
+  release(item)
+  nod=now
   burst(item.at,if R.items[a].high then 9 else 4,"FFDA38")
  elseif kind=="restart" then
-  for _,item in coins do item.got=false end
- elseif kind=="station" or kind=="combo" or kind=="bought" or kind=="skin" or kind=="boost" then
-  excited=os.clock()+.85
+  for _,item in coins do item.got=false release(item) end
+  resetMotion()
+ elseif kind=="face" then
+  resetMotion()
+ elseif kind=="broken" then
+  broken=true -- Display shards at the checkpoint, after the teleport.
+ elseif kind=="station" or kind=="combo" or kind=="bought" or kind=="skin" or kind=="boost" or kind=="go" or kind=="fragile" then
+  excited=now+.85
+  if kind=="station" or kind=="go" or kind=="skin" then flip=now end
   if root then burst(root.Position+V(0,1,0),9,kind=="boost" and "5FFFE3" or lemon) end
  end
 end)
-local trails={}
 local function attach(ch)
  local root=ch:WaitForChild("HumanoidRootPart",10)
  if not root or player.Character~=ch then return end
  trails={}
+ resetMotion()
  for _,side in {-1,1} do
   local a=Instance.new("Attachment")
   a.Position=V(side*.69,-1.15,.42)
@@ -148,82 +218,187 @@ local function attach(ch)
 end
 player.CharacterAdded:Connect(attach)
 if player.Character then task.spawn(attach,player.Character) end
-local blades={}
+
+-- Only hide the counter prompt for the courier already carrying this order.
 task.spawn(function()
  local map=workspace:WaitForChild("Небесный экспресс",20)
- local mill=map and map:WaitForChild("Винты",10)
- if mill then
-  for _,m in mill:GetChildren() do
-   if m:IsA("Model") then table.insert(blades,{model=m,cf=m:GetPivot()}) end
+ local counter=map and map:WaitForChild("Заказ",10)
+ prompt=counter and counter:WaitForChild("Fragile",10)
+ if prompt then prompt.Enabled=not precious end
+end)
+
+-- Scene objects are decorative anchored models. Rotate about their authored pivots.
+local moving={}
+local timetable
+task.spawn(function()
+ local map=workspace:WaitForChild("Небесный экспресс",20)
+ if not map then return end
+ timetable=map:WaitForChild("Расписание"):WaitForChild("Display"):WaitForChild("Departure")
+ for _,name in {"Винты","Движение"} do
+  local group=map:WaitForChild(name,10)
+  if group then
+   for _,m in group:GetChildren() do
+    if m:IsA("Model") and m.PrimaryPart then
+     table.insert(moving,{model=m,cf=m:GetPivot(),kind=m.Name})
+    end
+   end
   end
  end
 end)
-local lastSteer,petPos,flyTime,accumulated=0,nil,0,0
-local function guide(dt)
- local root,h=getRoot()
- if not root or not h then return end
- local steer=0
- if gui:GetAttribute("AutoRun") and attr("EndTime")==0 and player:GetAttribute("Loaded") then
-  local jump
-  local pos=root.Position
-  steer,jump=R.guide(-pos.Z,pos.X,R.speed(attr("Speed")),R.jump(attr("Jump")),workspace.Gravity,attr("Boost")-workspace:GetServerTimeNow())
-  if jump and h.FloorMaterial~=Enum.Material.Air then h.Jump=true end
- end
- if steer~=lastSteer then
-  gui:SetAttribute("AssistX",steer)
-  lastSteer=steer
+local function scenery(pos,now,serverTime)
+ for j,m in moving do
+  if math.abs(m.cf.Position.Z-pos.Z)>290 then continue end
+  if m.kind=="Экспресс" then
+   -- Twelve seconds at the platform, then accelerate and coast back in
+   -- from the far side. The wrap happens beyond the bank of clouds.
+   local t=serverTime%24
+   local offset=if t<12 then 0 elseif t<18 then 8*(t-12)^2 else -8*(24-t)^2
+   m.model:PivotTo(m.cf*T(offset,0,0))
+   local label=if t<12 then "Отправление через "..math.ceil(12-t).." с" else "Прибытие через "..math.ceil(24-t).." с"
+   if timetable.Text~=label then timetable.Text=label end
+  elseif m.kind=="Почта" then
+   local phase=now*.8+j
+   m.model:PivotTo(m.cf*T(0,1.2*math.sin(phase),0)*A(0,0,.07*math.cos(phase)))
+  elseif m.kind=="Орбита" then
+   m.model:PivotTo(m.cf*A(0,now*.42,0))
+  elseif m.kind=="Часы" then
+   m.model:PivotTo(m.cf*A(0,0,-math.pi*(serverTime%60)/30))
+  elseif m.kind=="Ветряк" then
+   m.model:PivotTo(m.cf*A(0,0,now*.67))
+  end
  end
 end
-run:BindToRenderStep("ExpressGuide",Enum.RenderPriority.Input.Value+1,guide)
-local function animate(dt)
- local root,h=getRoot()
- if not root or not h then return end
- local now=os.clock()
+
+-- A quick expanding arc of paper flecks under the feet. No long-lived emitters.
+local function impulse(at,landing)
+ local count=landing and 8 or 5
+ local radius=landing and 3.2 or 1.8
+ for i=1,count do
+  local a=i*math.pi*2/count
+  local base=T(at)*A(0,a,0)
+  local p=part(folder,landing and "Касание" or "Толчок","Block",V(.72,.12,.24),
+   if i%2==0 then white else "73FFF1",base*T(0,0,.52),true)
+  tween:Create(p,TweenInfo.new(.3,Enum.EasingStyle.Quad,Enum.EasingDirection.Out),
+   {CFrame=base*T(0,.35,radius)*A(.8,0,.5),Transparency=1,Size=V(.25,.05,.05)}):Play()
+  debris:AddItem(p,.35)
+ end
+end
+local function courier(root,h,dt,now,boosted,close)
  local pos=root.Position
- local boosted=attr("Boost")>workspace:GetServerTimeNow()
- local fast=boosted or now<excited
- local cam=workspace.CurrentCamera
- local close=cam and (cam.CFrame.Position-pos).Magnitude<3
- local target=pos+V(3.35,1.28+math.sin(now*3.1)*.27+(fast and .6 or 0),.55)
- if not petPos or (petPos-target).Magnitude>9 then petPos=target end
- petPos=petPos:Lerp(target,1-math.exp(-dt*17))
- local cf=T(petPos)*A(.08,-.24+.12*math.sin(now*2),math.sin(now*4)*.1)
- if close then
-  pet.Parent=nil
- else
-  if not pet.Parent then pet.Parent=folder end
-  pet:PivotTo(cf)
-  flyTime+=dt*(fast and 24 or 13)
-  for side,wing in wings do
-   wing.CFrame=cf*T(side*.75,0,0)*A(0,0,side*(math.sin(flyTime)*.68+.17))*T(.36*side,0,0)
-  end
-  if attr("Wins")>=5 then
-   hat.Color=Color3.fromHSV((now*.2)%1,.76,1)
-   visor.Color=Color3.fromHSV((now*.2+.18)%1,.84,1)
+ local air=h.FloorMaterial==Enum.Material.Air
+ local movingFast=h.MoveDirection.Magnitude>.1
+ if lastPos and (lastPos-pos).Magnitude>10 then resetMotion() end
+ lastPos=pos
+ if broken then
+  burst(pos,12,"56F7FF")
+  broken=nil
+ end
+ if airborne~=nil and airborne~=air and not close then
+  local height=if h.HipHeight>0 then h.HipHeight+root.Size.Y*.5 else 3
+  local floor=pos-V(0,height-.15,0)
+  if air and root.AssemblyLinearVelocity.Y>5 then
+   impulse(floor,false)
+  elseif not air and airTime>.15 then
+   impulse(floor,true)
+   land=now
   end
  end
+ airTime=if air then airTime+dt else 0
+ airborne=air
  for _,line in trails do
-  local on=not close and h.MoveDirection.Magnitude>.1 and (fast or attr("Speed")>=2)
+  local on=not close and movingFast and (boosted or air or now<excited or attr("Speed")>=2)
   if line.Enabled~=on then line.Enabled=on end
  end
+ local ch=player.Character
+ local torso=ch:FindFirstChild("UpperTorso") or ch:FindFirstChild("Torso")
+ if close or not torso then bag.Parent=nil return end
+ stride+=dt*(if movingFast then math.min(h.WalkSpeed,34)*.9 else 3)
+ local bounce=math.sin(stride)*(if movingFast and not air then .07 else .025)
+ local spring=math.sin((now-land)*24)*math.exp(-10*(now-land))
+ local cf=torso.CFrame*T(0,bounce-.35*spring,torso.Size.Z*.5+.22)*A(.11*spring,0,bounce*.65)
+ bag:PivotTo(cf)
+ if not bag.Parent then bag.Parent=folder end
+ -- The feathers unfold on take-off, then overshoot slightly as the bag settles.
+ local goal=if air then 1 elseif boosted then .78 else 0
+ spread+=(goal-spread)*(1-math.exp(-dt*15))
+ local angle=-1.38+spread*(1.68+.13*math.sin(stride))-.28*spring
+ for side,fan in feathers do
+  for i,feather in fan do
+   local mount=cf*T(side*(.76+(i-1)*.12),.34-(i-1)*.17*spread,.12)
+   feather.CFrame=mount*A(0,0,side*(angle-(i-1)*.12*spread))*T(side*feather.Size.X*.5,0,0)
+  end
+ end
+end
+
+local flyTime,lastBlink=0,0
+local function companion(root,h,dt,now,boosted,close)
+ if close then pet.Parent=nil petPos=nil return end
+ local fast=boosted or now<excited
+ local turn=math.clamp((now-flip)/.67,0,1)
+ local hop=math.sin(turn*math.pi)
+ local tilt=math.sin(math.clamp((now-nod)/.26,0,1)*math.pi)
+ local drift=math.sin(now*1.85)
+ local idle=player:GetAttribute("Phase")=="Lobby" and h.MoveDirection.Magnitude<.1
+ local target=root.Position+V(3.35+(idle and drift*.35 or 0),1.2+math.sin(now*3.1)*.27+
+  (fast and .55 or 0)+hop*1.1-.22*tilt,idle and -.45 or .55)
+ if not petPos or (petPos-target).Magnitude>9 then petPos=target end
+ petPos=petPos:Lerp(target,1-math.exp(-dt*17))
+ local bank=math.sin(now*4)*.1-.28*h.MoveDirection.X
+ local pitch=.08+.27*tilt-(airborne and .25 or 0)
+ local yaw=if idle then -.65+drift*.48 else -.24+.12*drift
+ local cf=T(petPos)*A(pitch,yaw,bank+2*math.pi*turn*turn*(3-2*turn))
+ pet:PivotTo(cf)
+ if not pet.Parent then pet.Parent=folder end
+ flyTime+=dt*(fast and 24 or airborne and 19 or 13)
+ local blink=math.clamp(1-math.abs(now%3.8-.12)*10,0,1)
+ for side,wing in wings do
+  wing.CFrame=cf*T(side*.75,0,0)*A(0,0,side*(math.sin(flyTime)*.68+.17))*T(.36*side,0,0)
+  feet[side].CFrame=cf*T(.31*side,-.74+(airborne and .2 or 0),.19+side*.12*math.sin(flyTime*.45))
+  if lastBlink~=blink then
+   eyes[side].Size=V(.195,.275-blink*.24,.16)
+   glints[side].Transparency=blink
+  end
+ end
+ lastBlink=blink
+ if attr("Wins")>=5 then
+  hat.Color=Color3.fromHSV((now*.2)%1,.76,1)
+  visor.Color=Color3.fromHSV((now*.2+.18)%1,.84,1)
+ end
+end
+local accumulated=0
+local phase
+local function animate(dt)
+ local root,h=getRoot()
+ if not root or not h or h.Health<=0 then
+  pet.Parent=nil
+  bag.Parent=nil
+  return
+ end
+ local now=os.clock()
+ local serverTime=workspace:GetServerTimeNow()
+ local boosted=attr("Boost")>serverTime
+ local cam=workspace.CurrentCamera
+ local close=cam and (cam.CFrame.Position-root.Position).Magnitude<3
+ local nextPhase=player:GetAttribute("Phase")
+ if nextPhase=="Finished" and phase~=nextPhase then
+  excited,flip=now+.85,now
+ end
+ phase=nextPhase
+ courier(root,h,dt,now,boosted,close)
+ companion(root,h,dt,now,boosted,close)
  accumulated+=dt
- if accumulated<1/36 then return end
- accumulated=0
- for _,m in blades do
-  if math.abs(m.cf.Position.Z-pos.Z)<290 then m.model:PivotTo(m.cf*A(0,0,now*.67)) end
- end
- for j,coin in coins do
-  if not coin.got and math.abs(pos.Z-coin.at.Z)<162 then
-   if not coin.m.Parent then coin.m.Parent=folder end
-   local y=.25*math.sin(now*3+j*.58)
-   coin.m:PivotTo(T(coin.at+V(0,y,0))*A(0,math.pi*.5+math.sin(now*2.8+j*.42)*.74,.09))
-  elseif coin.m.Parent then coin.m.Parent=nil end
- end
+ if accumulated<1/30 then return end
+ accumulated%=1/30
+ scenery(root.Position,now,serverTime)
+ pickups(root.Position,now,phase=="Running" or phase=="Countdown")
 end
 local anim=run.RenderStepped:Connect(animate)
 gui.Destroying:Connect(function()
  anim:Disconnect()
- run:UnbindFromRenderStep("ExpressGuide")
+ pet:Destroy()
+ bag:Destroy()
  folder:Destroy()
- for _,item in coins do item.m:Destroy() end
+ for _,stock in pool do
+  for _,item in stock do item:Destroy() end
+ end
 end)

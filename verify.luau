@@ -2,47 +2,96 @@ local r=require("@lune/roblox")
 local fs=require("@lune/fs")
 local game=r.deserializePlace(fs.readFile("SkyExpress.rbxl"))
 local w=game:GetService("Workspace")
-print(w.Gravity,w.StreamingEnabled)
-for _,o in game:GetDescendants() do
- if o:IsA("LuaSourceContainer") then print(o:GetFullName(),#o.Source) end
- if o:IsA("SpawnLocation") then print(o.CFrame,o.Neutral) end
-end
-print(w:GetChildren()[1]:GetChildren()[1].Size)
 local R=require("./Route")
+assert(w.Gravity==R.gravity and not w.StreamingEnabled)
+
+-- Eleven regular sparks per section plus station pay suffice for at least
+-- one upgrade per section, alternating speed and jump. Neither is required.
 local coins=0
-for i=1,6 do
- local gap=if i>=3 then (i-2)*3+2 else 0
- local level=i-1
- local v=R.speed(level)
- local h=R.jump(level)
- print(i,"traverse",v*2*math.sqrt(2*h/160),"gap",gap,"jump height",h,"barrier",i*.8+.6)
+for i=1,R.count do
  coins+=R.reward(i)+11*(i+2)
  if i==1 then coins+=25 end
- coins-=R.cost(level)*2
- print("remaining",coins)
+ coins-=R.cost(math.floor((i-1)/2))
  assert(coins>=0)
 end
+
 local sources={Route="Route",Dispatch="Server",Cockpit="Client",Flight="Flight"}
-local scripts,spawn,rotors,hurdles,bridges=0,0,0,0,0
+local scripts,spawn,rotors,practice=0,0,0,0
+local props={}
+local solids,boosts,lifts={},{},{}
 for _,o in game:GetDescendants() do
  if o:IsA("LuaSourceContainer") then
   assert(o.Source==fs.readFile(sources[o.Name]..".luau"))
   assert(not string.find(o.Source,"x%-api%-key"))
+  sources[o.Name]=nil
   scripts+=1
  end
  if o:IsA("BasePart") then
   assert(o.Anchored)
   if o:IsA("SpawnLocation") then
-   assert(o.CFrame.Position.Z==-R.start)
+   assert(o.CFrame.Position.Z==-R.start and o.Neutral)
    spawn+=1
   end
-  if o.Name=="Груз" and o.CanCollide then hurdles+=1 end
-  if o.Name=="Обход" and o.CanCollide then bridges+=1 end
+  if o.Name=="Тренажёр" and o.CanCollide then practice+=1 end
+  if o.Name=="Разгон" then boosts[-o.CFrame.Position.Z]=o.CFrame.Position.X end
+  if o.Parent.Name=="Подъёмники" then
+   assert(o.CanCollide and o.Name=="Груз")
+   lifts[-o.CFrame.Position.Z]=o:GetAttribute("Period")
+  end
+  if o.CanCollide then table.insert(solids,o) end
  end
  if o:IsA("Model") and o.Parent.Name=="Винты" then
   assert(o.PrimaryPart)
   rotors+=1
+ elseif o:IsA("Model") and o.Parent.Name=="Движение" then
+  assert(o.PrimaryPart)
+  props[o.Name]=(props[o.Name] or 0)+1
  end
 end
-print(scripts,spawn,rotors,hurdles,bridges)
-assert(scripts==4 and spawn==1 and rotors==4 and hurdles==10 and bridges==8)
+assert(scripts==4 and spawn==1 and rotors==4 and practice==7)
+assert(props["Орбита"]==3 and props["Часы"]==1 and props["Почта"]>0)
+local map=w["Небесный экспресс"]
+assert(props["Экспресс"]==1 and map["Расписание"].Display.Departure)
+for i=1,3 do assert(map["Рекорды"].Display["Place"..i]) end
+assert(map["Вокзал"].CanCollide and map["Заказ"].Parent==map)
+for j,d in R.boosts do assert(boosts[d]==R.boostX(j)) end
+
+-- Check actual serialized collision boxes, including non-track scenery.
+local function hasBox(name,x,y,d,sx,sy,sz)
+ for _,o in solids do
+  if o.Name==name and (o.CFrame.Position-r.Vector3.new(x,y+60,-d)).Magnitude<.001
+   and (o.Size-r.Vector3.new(sx,sy,sz)).Magnitude<.001 then return true end
+ end
+ return false
+end
+for i,stage in R.stages do
+ local base=(i-1)*R.length
+ local function checkDeck(deck)
+  assert(hasBox("Полотно",deck.x,deck.y-1,base+(deck.from+deck.to)/2,deck.width,2,deck.to-deck.from))
+ end
+ for _,deck in stage.decks do checkDeck(deck) end
+ if stage.express then checkDeck(stage.express) end
+ local section=1
+ for _,b in ipairs(stage) do
+  local deck=stage.decks[section]
+  local d=base+b.at
+  if b.gap then
+   section+=1
+   for _,o in solids do
+    local pos=o.CFrame.Position
+    if math.abs(-pos.Z-d)<(o.Size.Z+b.gap)/2-.001 then
+     local lane=stage.express
+     assert(lane and o.Name=="Полотно" and pos.X==lane.x and o.Size.X==lane.width,
+      "unexpected bridge: "..o.Name.." at "..d)
+    end
+   end
+  elseif b.lane then
+   local x=math.sign(b.lane)*(math.abs(b.lane)-16)
+   assert(hasBox("Груз",x,deck.y+6.75,d,2*math.abs(b.lane),13.5,2))
+  else
+   assert(hasBox("Груз",deck.x,deck.y+b.height/2,d,deck.width,b.height,2))
+   assert(lifts[d]==b.period)
+  end
+ end
+end
+print("Place verified:",scripts,"scripts,",practice,"practice platforms,",#solids,"solid parts")

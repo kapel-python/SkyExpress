@@ -13,6 +13,7 @@ parser.add_argument("--size",nargs=2,type=int,default=[1280,720])
 parser.add_argument("--ss",type=int,default=2)
 parser.add_argument("--bare",action="store_true")
 parser.add_argument("--avatar",action="store_true")
+parser.add_argument("--hud",choices=["depot","race","finish"],help="HUD snapshot from hudTest.luau export")
 parser.add_argument("--root",nargs=3,type=float,help="avatar root position at distance 0, default 11 studs ahead of camera at y=63")
 parser.add_argument("--time",type=float,default=0,help="Pik and spark animation time")
 parser.add_argument("--prefix",default="view")
@@ -51,7 +52,7 @@ def render(dist):
  def piece(color,size,offset=(0,0,0),kind="Ball",spin=np.eye(3),mat=""):
   add(kind,[*(p+rot@offset),*(rot@spin).flat],size,list(bytes.fromhex(color)),mat)
  modern="v24" not in args.file
- if not args.bare:
+ if not args.bare and args.hud!="depot":
   for i,r in enumerate(data["items"]):
    if r['d']< -root[2]-1 or r['d']>162-root[2]:continue
    p=np.array([r['x'],r['y']+60+.25*sin(time*3+(i+1)*.58),-r['d']])
@@ -96,6 +97,23 @@ def render(dist):
   for k in (-1,1):
    av(1.48*k,3,.94,2,1,skin)
    av(.5*k,1,.97,2,1,[46,57,79])
+  if modern:
+   p=root+[0,0,.77]
+   rot=np.eye(3)
+   special=args.hud=="race"
+   piece("F68E18" if special else "2453B5",[1.43,1.16,.52],kind="Block")
+   piece("FFE257" if special else "27CAFF",[1.47,.65,.1],[0,.23,.26],"Block")
+   piece("FFFDF3",[.92,.6,.08],[0,0,.33],"Block")
+   for k in (-1,1):
+    piece("262357",[.11,1.16,.08],[.59*k,0,.32],"Block")
+    piece("FFDD37",[.18,.18,.06],[.59*k,-.18,.37],"Block")
+    piece("FF586F",[.55,.06,.04],[.22*k,.12,.38],"Block",rz(.55*k))
+    for j in range(3):
+     wing=rz(-1.38*k)
+     length=1.13-j*.21
+     piece("FFFDF3" if j<2 else "78FFF5",[length,.18,.14],
+           np.array([k*(.76+.12*j),.34,.12])+wing@[k*length/2,0,0],"Block",wing)
+   if special:piece("56F7FF",[.33,.33,.28],[0,0,.44],"Block",rz(pi/4),"Neon")
  rows=np.array(rows,np.float32)
  img=np.empty((h,w,3),np.float32)
  depth=np.empty((h,w),np.float32)
@@ -126,6 +144,9 @@ def render(dist):
   zbuf=1/(inv[2,0]*xx+inv[2,1]*yy+inv[2,2])
   alpha=np.where(depth[y0:y1,x0:x1]>zbuf-.06,np.asarray(mask),0).astype('uint8')
   out.paste(tuple(map(int,rgb)),(int(x0),int(y0)),Image.fromarray(alpha))
+ if args.hud:
+  from hud import draw_hud
+  out=draw_hud(out,args.size,args.hud)
  path=f"{args.prefix}{dist:g}.png"
  out.resize(args.size,Image.Resampling.LANCZOS).save(path)
  print(path)

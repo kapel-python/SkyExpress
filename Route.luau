@@ -1,52 +1,84 @@
 local R = {
- start=-25, length=180, count=6, max=10,
- names={"Депо","Мятный сад","Ветропарк","Персиковый мыс","Сиреневые сады","Полярная дуга","Маяк"},
- colors={"6CEDBA","4FE0FB","FF986F","C49AFF","65ADFF","FFCD50"},
- missions={"Собери 5 искр для первого запуска","Перепрыгни барьеры или обойди сбоку","Разрывы впереди! С краю есть мосты","Лови ускорители с бирюзовыми стрелками","Бери золотые искры в прыжке","Доставь заряд на маяк"},
+ start=-75, length=180, count=10, max=20, gravity=160, fragileBonus=1500,
+ names={"Депо","Мятный сад","Ветропарк","Персиковый мыс","Сиреневые сады","Полярная дуга",
+  "Солнечная бухта","Грозовой фронт","Звёздный порт","Кольца рассвета","Маяк"},
+ colors={"6CEDBA","4FE0FB","FF986F","C49AFF","65ADFF","FFCD50","99A6FF","EF97FF","FFAA82","FFDB58"},
+ missions={"Прыгай у жёлтых меток","Ворота слева, затем справа","Меняй полосу на островках",
+  "Поднимись по ступеням","Держись середины льдин","Справа рекорд, слева искры",
+  "Прыгай, когда барьер внизу","Прыгай с крыши на крышу","Целься в центр колец","Барьер и пять разрывов"},
  items={}, boosts={}
 }
-function R.cost(n) return 20+10*n+5*n*n end
-function R.speed(n) return 11+3*n end
-function R.jump(n) return 3.6+0.86*n end
+function R.cost(n) return 20+15*n+10*n*n end
+function R.speed(n) return 17+.75*n end
+function R.jump(n) return 5.5+.225*n end
 function R.reward(i) return 35*i+5*i*i end
-for i=1,R.count do
+
+-- All distances within the stage are measured from its entry checkpoint.
+-- Each jump describes the opening and the deck on the far side of it.
+local function jump(at,gap,x,width,y)
+ return {at=at,gap=gap,x=x or 0,width=width or 32,y=y or 0}
+end
+local function hurdle(at,height,period) return {at=at,height=height,period=period} end
+-- Tall cargo stacks close one side. The sign of lane selects the open side.
+local function gate(at,lane) return {at=at,lane=lane} end
+R.stages={
+ {hurdle(72,2.1),jump(120,4)},
+ {gate(36,-9),gate(72,9),jump(108,4.2),hurdle(144,2.6)},
+ {jump(48,4.2,-7,17),jump(84,4.5,3,16),jump(120,4.8),hurdle(144,2.8)},
+ {jump(36,4,0,20,1),jump(72,4.3,6,15,2),jump(108,4.5,0,12,3),jump(144,5.5)},
+ {jump(36,4.6,9,10),jump(72,5,3,11),jump(96,5.2,-3,11),jump(132,5.4,-9,10),jump(156,5.4)},
+ {jump(36,5,-9,11),jump(72,5,-3,11),jump(96,5.2,-8,11),jump(120,5,-2,11),jump(144,5.6),
+  express={from=47,to=133,x=10,width=7,y=1.5}},
+ {gate(24,11),hurdle(48,3.75,3.6),gate(72,-11),jump(96,5.4,-8,12),jump(120,5.5),gate(144,11)},
+ {jump(36,5.1,-8,11,1.5),jump(60,5.2,-2,10,3),jump(84,5.8,4,11,1),
+  jump(108,5,9,9,2.5),jump(132,5.6,4,10,1.5),jump(156,6)},
+ {jump(36,5.6,7,10),jump(60,5.6,2,9),jump(96,5.8,-3,10),jump(120,6,-8,9),jump(144,6),rings=true},
+ {hurdle(24,3.75,2.4),jump(48,5.6,-9,9),jump(72,5.5,-4,9,1.5),jump(96,5.8,1,9,1.5),
+  jump(132,5.9,6,9),jump(156,6.4)}
+}
+
+-- The same deck boundaries drive the physical track and the trail of sparks.
+-- Put a winged spark over the overlap so even the starting loadout can cross.
+local function deck(from,x,width,y)
+ return {from=from,to=R.length,x=x,width=width,y=y}
+end
+local lanes={}
+function R.boostX(j) return lanes[j] end
+for i,stage in R.stages do
  local base=(i-1)*R.length
+ local floor=deck(0,0,32,0)
+ stage.decks={floor}
+ local points={{at=0,x=0}}
+ for _,obstacle in ipairs(stage) do
+  local x,y=obstacle.lane or floor.x,floor.y
+  local at=obstacle.at
+  if obstacle.gap then
+   local left=math.max(floor.x-floor.width/2,obstacle.x-obstacle.width/2)
+   local right=math.min(floor.x+floor.width/2,obstacle.x+obstacle.width/2)
+   x=(left+right)/2
+   floor.to=at-obstacle.gap/2
+   floor=deck(at+obstacle.gap/2,obstacle.x,obstacle.width,obstacle.y)
+   table.insert(stage.decks,floor)
+  end
+  table.insert(points,{at=at,x=x,y=y+7.5,high=not obstacle.lane})
+ end
+ table.insert(points,{at=R.length,x=0})
+ local nextPoint,section=2,1
  for j=1,14 do
   local t=12*j
-  local x=0
-  if i>1 and (j<=4 or j>=11) then x=(i%2==0 and 1 or -1)*((j<=4) and j or 15-j)*2 end
-  local high=(i>=3 and t==96) or (i>=2 and (t==60 or t==132))
-  if high then x=0 end
-  table.insert(R.items,{d=base+t,x=x,y=high and (i+3.75) or 2.5,value=high and 9*i or i+2,high=high})
+  while t>points[nextPoint].at do nextPoint+=1 end
+  while t>stage.decks[section].to and section<#stage.decks do section+=1 end
+  local a,b=points[nextPoint-1],points[nextPoint]
+  local x=a.x+(b.x-a.x)*(t-a.at)/(b.at-a.at)
+  local high=t==b.at and b.high or false
+  local y=if high then b.y else stage.decks[section].y+2.5
+  table.insert(R.items,{d=base+t,x=x,y=y,value=high and 9*i or i+2,high=high})
+  if j==1 or j==14 then
+   -- Keep speed pads optional, outside the center of the normal run-up.
+   table.insert(R.boosts,base+t)
+   table.insert(lanes,if j==1 then (i%2==0 and 8 or -8) else 0)
+  end
  end
- table.insert(R.boosts,base+36)
- table.insert(R.boosts,base+150)
-end
--- Keep the low-level detour walkable even if a player saves all their coins.
--- Return the lateral steering correction and whether to jump this frame.
-function R.guide(d,x,speed,height,gravity,boost)
- local zone=math.floor(d/R.length)+1
- if zone<2 or zone>R.count then return math.clamp(-x*.20,-.65,.65),false end
- local z=d%R.length
- local halfFlight=math.sqrt(2*height/gravity)
- local reach=speed*halfFlight
- local gap=zone>=3 and (zone-2)*3+2 or 0
- local barrier=0.8*zone+0.6
- local bypass=height<barrier+1.15 or reach<3.9 or (gap>0 and reach<gap/2+1.7) or (math.abs(x)>8.75 and z>=48 and z<155)
- if bypass and z>=26 and z<158 then
-  local lane=zone%2==0 and 11.25 or -11.25
-  local target=if z>140 then lane*(158-z)/18 else lane
-  return math.clamp((target-x)*.30,-.95,.95),false
- end
- local steer=math.clamp(-x*.20,-.75,.75)
- if boost and boost>halfFlight*1.65 then reach+=9*halfFlight end
- local jumpOffset=reach+math.min(.9,.024*speed)
- for _,center in {60,96,132} do
-  if center==96 and gap==0 then continue end
-  local left=center-z
-  if left<=jumpOffset and left>0 and math.abs(x)<8.6 then return steer,true end
- end
- return steer,false
 end
 R.hats={[1]="Клубника",[3]="Ежевика",[5]="Радуга"}
 return R
