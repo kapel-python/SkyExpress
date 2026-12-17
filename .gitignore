@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+*.local
+*.key
+*.pem
+*.log
+*.rbxl
+*.rbxlx
+*.lock
+.DS_Store
+.tools/
+__pycache__/
+.venv/
+preview/*.json
+preview/*.png
+preview/*.so
