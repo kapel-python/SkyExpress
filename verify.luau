@@ -17,7 +17,7 @@ for i=1,R.count do
  assert(coins>=0)
 end
 
-local sources={Route="Route",Dispatch="Server",Cockpit="Client",Flight="Flight",
+local sources={CandyScene="CandyScene",Route="Route",Dispatch="Server",Cockpit="Client",Flight="Flight",
  Landscape="Landscape",Geometry="Geometry",scenery="scenery",aurora="aurora"}
 local scripts,spawn,rotors,practice=0,0,0,0
 local props={}
@@ -52,7 +52,9 @@ for _,o in game:GetDescendants() do
   props[o.Name]=(props[o.Name] or 0)+1
  end
 end
-assert(scripts==8 and spawn==1 and rotors==4 and practice==7)
+local candy=game:GetService("StarterPack"):FindFirstChild(R.candy)
+assert(candy and candy:IsA("Tool") and not candy.RequiresHandle and not candy.CanBeDropped)
+assert(scripts==9 and spawn==1 and rotors==4 and practice==7)
 assert(props["Орбита"]==3 and props["Часы"]==1 and props["Почта"]>0)
 local map=w["Небесный экспресс"]
 assert(map:IsA("Folder") and not w:FindFirstChild("Дальний план"))

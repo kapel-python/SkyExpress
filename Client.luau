@@ -200,7 +200,7 @@ for i,k in {"Speed","Jump"} do
  press(b)
  outline(b,1.5,navy)
  local title=i==1 and "Скорость" or "Прыжок"
- label(b,5,2,108,20,shortcuts and title.."  ["..i.."]" or title,navy,15)
+ label(b,5,2,108,20,shortcuts and title.."  ["..(i==1 and "Z" or "X").."]" or title,navy,15)
  local val=label(b,6,22,47,19,"Ур. 0",navy,12)
  local chip=rect(b,54,22,57,18,navy,9)
  gem(chip,5,2,.42,true)
@@ -296,8 +296,8 @@ Input.InputBegan:Connect(function(key,used)
  if used then return end
  if key.KeyCode==Enum.KeyCode.E then depart()
  elseif key.KeyCode==Enum.KeyCode.Q then requestExit()
- elseif key.KeyCode==Enum.KeyCode.One then buy("Speed")
- elseif key.KeyCode==Enum.KeyCode.Two then buy("Jump") end
+ elseif key.KeyCode==Enum.KeyCode.Z then buy("Speed")
+ elseif key.KeyCode==Enum.KeyCode.X then buy("Jump") end
 end)
 
 local shadeBG=rect(gui,0,0,0,0,ink)
@@ -336,10 +336,11 @@ retry.Activated:Connect(depart)
 local compactStart=false
 local function placeCards()
  local lobby=phase()=="Lobby"
- -- On narrow phones lift both panels above the jump and movement buttons.
+ -- Keep the bottom 84 px clear for the Roblox backpack. On narrow phones lift both panels above the jump and movement buttons.
  local area=gui.AbsoluteSize
  local margin=math.min(area.X,area.Y)>500 and 170 or 100
- local inset=if Input.TouchEnabled and area.X<272*gs.Scale+2*margin then margin+4 else 14
+ local inset=if Input.TouchEnabled and area.X<272*gs.Scale+2*margin then margin+4 else 84
+ itinerary.Visible=phase()~="Finished" and not (area.Y<304 and lobby)
  dispatch.Position=UDim2.new(.5,0,1,-inset)
  itinerary.Position=UDim2.new(.5,0,1,-inset-(lobby and 10+46*ds.Scale or 0))
  parcel.Position=U(gui.AbsoluteSize.X-11-136*ps.Scale,exit.Position.Y.Offset+(phase()=="Running" and 48*xs.Scale or 0))
@@ -488,7 +489,7 @@ local function refresh()
   signal.Visible=false
   placeCards()
   if lobby then
-   boarding.Position=U(0,20)
+   boarding.Position=U(0,4)
    tween(boarding,.4,{Position=U(0,0)},Enum.EasingStyle.Back)
   elseif mode=="Train" then
    intro=nil
@@ -497,7 +498,7 @@ local function refresh()
   elseif finished then celebrate() end
  end
  if changed or stage~=lastStage then
-  board.Position=U(0,20)
+  board.Position=U(0,4)
   tween(board,.32,{Position=U(0,0)},Enum.EasingStyle.Back)
  end
  lastPhase,lastStage=mode,stage
@@ -511,7 +512,6 @@ local function refresh()
  exit.Visible=running
  parcel.Visible=loaded and not finished and fragile
  dispatch.Visible=lobby
- itinerary.Visible=not finished
  results.Visible=finished
  shadeBG.Visible=finished
  if mode=="Train" then
@@ -581,6 +581,7 @@ local function face()
 end
 -- A short arrival shot. Give camera control back immediately on movement.
 Run:BindToRenderStep("ExpressIntro",Enum.RenderPriority.Camera.Value+1,function(dt)
+ if attr("CandyTrip")~=0 then intro=nil return end
  if not intro then return end
  local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
  local cam=workspace.CurrentCamera
@@ -678,6 +679,7 @@ local function journey(now,cam)
   elseif t<.75 then "Сквозь облака   •   "..math.floor(t*100).."%" else "Прибываем на платформу"
 end
 Run:BindToRenderStep("Express",Enum.RenderPriority.Camera.Value+2,function(dt)
+ if attr("CandyTrip")~=0 then return end
  if confirmUntil>0 and os.clock()>=confirmUntil then disarm() end
  local now=workspace:GetServerTimeNow()
  local start=attr("Start")

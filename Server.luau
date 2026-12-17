@@ -84,7 +84,15 @@ local function reset(s)
  s.got={}
  s.pads={}
 end
+local function clearTrip(p,s)
+ if s.trip then
+  s.trip=nil
+  p:SetAttribute("CandyTrip",0)
+  s.cooldown=workspace:GetServerTimeNow()+2
+ end
+end
 local function move(p,s,depth)
+ clearTrip(p,s)
  local ch=p.Character
  if not ch or not ch:FindFirstChild("HumanoidRootPart") then return end
  local checkpoint=if s.Station==0 then launch else s.Station*R.length+3
@@ -258,7 +266,7 @@ task.spawn(function()
 end)
 event.OnServerEvent:Connect(function(p,action)
  local s=sessions[p]
- if not s or not s.ready or os.clock()<(s.next or 0) then return end
+ if not s or not s.ready or s.trip or os.clock()<(s.next or 0) then return end
  s.next=os.clock()+.18
  if action=="start" and s.Phase=="Lobby" then
   local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid")
@@ -288,7 +296,40 @@ local function tickPlayer(p,s,now,dt)
  local ch=p.Character
  local h=ch and ch:FindFirstChildOfClass("Humanoid")
  local root=ch and ch:FindFirstChild("HumanoidRootPart")
- if not root or not h or h.Health<=0 or s.Phase=="Finished" then return end
+ if not root or not h then return end
+ if h.Health<=0 then
+  if s.trip then root.Anchored=false clearTrip(p,s) end
+  return
+ end
+ local tool=ch:FindFirstChild(R.candy)
+ if tool and tool:IsA("Tool") then
+  h:UnequipTools()
+  if not s.trip and not immobilized(s) and not root.Anchored and now>=(s.cooldown or 0)
+    and root.Position.Y>=60 and root.Position.Y<90 and math.abs(root.Position.X-R.course(s.World).origin)<48 then
+   s.trip=now
+   root.Anchored=true
+   p:SetAttribute("CandyTrip",now)
+  end
+ end
+ if s.trip then
+  local pos=root.Position
+  if s.trip>0 then
+   if now>=s.trip+R.swallow then
+    ch:PivotTo(CFrame.new(R.islandX,64,12))
+    root.AssemblyLinearVelocity=Vector3.zero
+    root.AssemblyAngularVelocity=Vector3.zero
+    root.Anchored=false
+    h.WalkSpeed=16
+    s.trip=-1
+    p:SetAttribute("CandyTrip",-1)
+   end
+  elseif pos.Y<53 or math.abs(pos.X-R.islandX)>26 or math.abs(pos.Z)>26
+    or (math.abs(pos.X-R.islandX)<4 and math.abs(pos.Z+15)<2.5) then
+   move(p,s)
+  end
+  return
+ end
+ if s.Phase=="Finished" then return end
  if s.Phase=="Countdown" then
   if now<s.Start then return end
   s.Phase="Running"
@@ -416,7 +457,7 @@ if counter then
  order.HoldDuration=.35
  order.Triggered:Connect(function(p)
   local s=sessions[p]
-  if not s or not s.ready or s.Phase~="Lobby" or s.World~=1 or s.Fragile then return end
+  if not s or not s.ready or s.trip or s.Phase~="Lobby" or s.World~=1 or s.Fragile then return end
   local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
   if not root or (root.Position-counter.Position).Magnitude>order.MaxActivationDistance+1 then return end
   s.Fragile=true
@@ -441,7 +482,7 @@ for world,name in {"Посадка","Посадка Аврора"} do
  prompt.HoldDuration=.3
  prompt.Triggered:Connect(function(p)
   local s=sessions[p]
-  if not s or not s.ready or s.Phase~="Lobby" or s.World~=world then return end
+  if not s or not s.ready or s.trip or s.Phase~="Lobby" or s.World~=world then return end
   local ch=p.Character
   local root=ch and ch:FindFirstChild("HumanoidRootPart")
   local h=ch and ch:FindFirstChildOfClass("Humanoid")

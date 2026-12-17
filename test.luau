@@ -71,7 +71,7 @@ luau.load(source,{environment=env})()
 assert(cycles==4)
 local h={Health=100}
 local root={}
-local ch={HumanoidRootPart=root,FindFirstChild=function()return root end,FindFirstChildOfClass=function()return h end,
+local ch={HumanoidRootPart=root,FindFirstChild=function(self,k)return self[k] end,FindFirstChildOfClass=function()return h end,
  WaitForChild=function(_,key)return if key=="Humanoid" then h else root end,PivotTo=function(_,cf)root.Position=cf.Position end}
 local p={Name="Courier",UserId=1,CharacterAdded=signal(),Character=ch,SetAttribute=function(self,k,v)self[k]=v end}
 local function action(key)
@@ -232,6 +232,26 @@ assert(data.pilot_1.Best==32 and data.pilot_1.Best1800==0)
 print("Depot, countdown, orders, purchases, boosts, combo, checkpoints, replay and profiles OK")
 
 -- Keep the side rails, but admit only dockside riders on the correct leg.
+local tool={IsA=function(_,kind)return kind=="Tool" end}
+function h:UnequipTools() ch[R.candy]=nil end
+local function candyTrip(world,fall)
+ local coins=p.Coins
+ ch[R.candy]=tool
+ tick(.1)
+ assert(p.CandyTrip==now and root.Anchored and not ch[R.candy])
+ action("start")
+ action("Jump")
+ assert(p.Phase=="Lobby" and root.Anchored)
+ tick(R.swallow)
+ assert(root.Position.X==R.islandX and not root.Anchored and p.CandyTrip==-1)
+ step(R.islandX,3,0)
+ assert(p.Coins==coins and p.World==world and p.CandyTrip==-1)
+ step(R.islandX,fall and -9 or 3,fall and 0 or 15)
+ assert(p.CandyTrip==0 and root.Position.X==R.course(world).origin and root.Position.Z==-R.start)
+ ch[R.candy]=tool
+ tick(.1)
+ assert(not root.Anchored and not ch[R.candy])
+end
 local A=R.aurora
 local function train(world)
  local origin=R.course(world).origin
@@ -247,6 +267,9 @@ local function train(world)
  assert(p.Phase=="Lobby")
  board(p)
  assert(p.Phase=="Train" and h.Sit and root.Anchored)
+ ch[R.candy]=tool
+ tick(.1)
+ assert(not ch[R.candy] and (p.CandyTrip or 0)==0 and p.Phase=="Train")
  action("start")
  action("Jump")
  assert(p.Phase=="Train" and h.WalkSpeed==0)
@@ -263,7 +286,10 @@ step(0,3,-125)
 stops[1].Board.Triggered.fire(p)
 assert(events.waitTrain and p.Phase=="Lobby")
 step(0,3,-75)
+candyTrip(1,false)
 train(1)
+candyTrip(2,true)
+print("Candy, locked actions, island exit, fall, cooldown and both terminals OK")
 assert(p.Best==0)
 action("start")
 assert(p.Phase=="Lobby" and events.level==1)
@@ -272,6 +298,12 @@ assert(p.Best==77)
 action("Jump")
 train(1)
 start()
+ch[R.candy]=tool
+tick(.1)
+assert(root.Anchored and p.CandyTrip==now)
+tick(R.swallow)
+step(R.islandX,3,15)
+assert(p.CandyTrip==0 and p.Phase=="Running" and p.World==2 and root.Position.X==A.origin and root.Position.Z==12)
 for i=1,A.count do
  for j=1,14 do
   local item=A.items[(i-1)*14+j]

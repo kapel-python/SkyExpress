@@ -26,6 +26,8 @@ new("BloomEffect",light,"Огни",{Intensity=.22,Size=20,Threshold=1.34})
 new("ColorCorrectionEffect",light,"Лето",{Saturation=.105,Contrast=.04})
 local net=game:GetService("ReplicatedStorage")
 new("ModuleScript",net,"Route",{Source=fs.readFile("Route.luau")})
+new("Tool",game:GetService("StarterPack"),R.candy,{RequiresHandle=false,CanBeDropped=false,ToolTip="Радужка • выбери на вокзале или на трассе"})
+new("ModuleScript",net,"CandyScene",{Source=fs.readFile("CandyScene.luau")})
 new("RemoteEvent",net,"Courier")
 new("Script",game:GetService("ServerScriptService"),"Dispatch",{Source=fs.readFile("Server.luau")})
 local hud=new("ScreenGui",game:GetService("StarterGui"),"ExpressHUD",{ResetOnSpawn=false,DisplayOrder=5})
@@ -182,6 +184,8 @@ else
  require("./aurora")(g,true)
 end
 end
+local secret=geometry(r,R,R,parent,new)
+require("./island")(secret.part,secret.orb,secret.neon,new)
 local bin=r.serializePlace(game)
 local check=r.deserializePlace(bin)
 print("Instances",#check:GetDescendants(),"bytes",#bin)

@@ -383,7 +383,22 @@ local function companion(root,h,dt,now,boosted,close)
 end
 local accumulated=0
 local phase
+local scene
 local function animate(dt)
+ local state=attr("CandyTrip")
+ if state~=0 and not scene and player.Character then
+  scene=require(rep:WaitForChild("CandyScene"))(gui,player,pet,folder,part,burst,R)
+ end
+ if scene then
+  if state==0 or not player.Character then
+   scene.stop()
+   scene=nil
+   petPos=nil
+  elseif scene.step(state,dt) then
+   bag.Parent=nil
+   return
+  end
+ end
  local root,h=getRoot()
  if not root or not h or h.Health<=0 then
   pet.Parent=nil
@@ -417,6 +432,7 @@ local function animate(dt)
 end
 local anim=run.RenderStepped:Connect(animate)
 gui.Destroying:Connect(function()
+ if scene then scene.stop() end
  anim:Disconnect()
  pet:Destroy()
  bag:Destroy()

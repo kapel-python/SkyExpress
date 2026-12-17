@@ -114,6 +114,7 @@ local function run(w,h,export)
    if not byName[n].Visible then continue end
    local l,t,x,b=bounds(n)
    assert(l>=0 and t>=0 and x<=w and b<=h,n.." offscreen")
+   if n=="Dispatch" or n=="Itinerary" then assert(b<=h-84,"HUD overlaps backpack") end
    if input.TouchEnabled and (n=="Dispatch" or n=="Itinerary") then
     local margin=math.min(w,h)>500 and 170 or 100
     assert(b<=h-margin or l>=margin and x<=w-margin,"HUD touches mobile controls")
@@ -127,7 +128,7 @@ local function run(w,h,export)
  end
  assert(not byName.Dispatch.Visible and not byName.Leave.Visible)
  key("E")
- key("One")
+ key("Z")
  assert(#requests==0)
  p.Loaded=true
  p.loadedChanged.fire()
@@ -142,11 +143,12 @@ local function run(w,h,export)
  assert(not byName.Signal.Visible and not byName.Fragile.Visible)
  save("l")
  key("E",true)
+ key("One") -- inventory shortcut must not also buy an upgrade
  key("R")
  calls.Express(.016)
  assert(#requests==0 and hum.MoveDirection.Magnitude==0 and not hum.Jump)
- key("One")
- key("Two")
+ key("Z")
+ key("X")
  assert(requests[1]=="Speed" and requests[2]=="Jump")
  p.Fragile=true
  remote.OnClientEvent.fire("fragile")
@@ -167,7 +169,7 @@ local function run(w,h,export)
   layout()
   now+=1
  end
- key("One") key("Q") key("Q") key("E")
+ key("Z") key("Q") key("Q") key("E")
  assert(#requests==3)
  p.Phase="Running"
  paint()
@@ -231,7 +233,7 @@ local function run(w,h,export)
  paint()
  layout()
  assert(not byName.Dispatch.Visible and not byName.Clouds.Visible)
- key("E") key("Q") key("One")
+ key("E") key("Q") key("Z")
  assert(#requests==7)
  now=109
  paint()
