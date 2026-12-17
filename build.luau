@@ -13,7 +13,9 @@ local game=r.Instance.new("DataModel")
 local w=game:GetService("Workspace")
 w.Gravity=R.gravity
 w.FallenPartsDestroyHeight=-42
-w.StreamingEnabled=false
+w.StreamingEnabled=true
+w.StreamingMinRadius=128
+w.StreamingTargetRadius=384
 local light=game:GetService("Lighting")
 light.Brightness=2.3
 light.ClockTime=13.7
@@ -31,7 +33,7 @@ new("Script",game:GetService("ServerScriptService"),"Dispatch",{Source=fs.readFi
 local hud=new("ScreenGui",game:GetService("StarterGui"),"ExpressHUD",{ResetOnSpawn=false,DisplayOrder=5})
 new("LocalScript",hud,"Cockpit",{Source=fs.readFile("Client.luau")})
 new("LocalScript",hud,"Flight",{Source=fs.readFile("Flight.luau")})
-local parent=new("Folder",w,"Небесный экспресс")
+local parent=new("Model",w,"Небесный экспресс",{ModelStreamingMode=E.ModelStreamingMode.Persistent})
 local ink,white,mint,gold="1D295B","FFFEF8","3FFFD3","FFB32A"
 local function part(n,x,y,d,sx,sy,sz,c,solid,rot,shape,mat)
  return new("Part",parent,n,{Anchored=true,CanCollide=solid or false,CanTouch=false,CanQuery=solid or false,
@@ -273,6 +275,15 @@ for j,d in R.boosts do
  end
 end
 require("./scenery")(part,orb,pillar,disk,neon,wings,new,parent)
+-- Keep the spawn area, all collision surfaces, interaction points and
+-- animation pivots resident, even during long checkpoint teleports.
+-- Only distant non-interactive scenery is eligible for spatial streaming.
+local scenery=new("Folder",w,"Дальний план")
+for _,obj in parent:GetChildren() do
+ if obj:IsA("BasePart") and not obj.CanCollide and obj.CFrame.Position.Z < -60 then
+  obj.Parent=scenery
+ end
+end
 local bin=r.serializePlace(game)
 local check=r.deserializePlace(bin)
 print("Instances",#check:GetDescendants(),"bytes",#bin)

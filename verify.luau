@@ -3,7 +3,8 @@ local fs=require("@lune/fs")
 local game=r.deserializePlace(fs.readFile("SkyExpress.rbxl"))
 local w=game:GetService("Workspace")
 local R=require("./Route")
-assert(w.Gravity==R.gravity and not w.StreamingEnabled)
+assert(w.Gravity==R.gravity and w.StreamingEnabled)
+assert(w.StreamingMinRadius==128 and w.StreamingTargetRadius==384)
 
 -- Eleven regular sparks per section plus station pay suffice for at least
 -- one upgrade per section, alternating speed and jump. Neither is required.
@@ -51,6 +52,18 @@ end
 assert(scripts==4 and spawn==1 and rotors==4 and practice==7)
 assert(props["Орбита"]==3 and props["Часы"]==1 and props["Почта"]>0)
 local map=w["Небесный экспресс"]
+assert(map.ModelStreamingMode==r.Enum.ModelStreamingMode.Persistent)
+local background=w["Дальний план"]
+local count=0
+for _,o in background:GetChildren() do
+ assert(o:IsA("BasePart") and not o.CanCollide and o.CFrame.Position.Z < -60)
+ count+=1
+end
+assert(count>4000)
+for _,o in solids do assert(o:IsDescendantOf(map)) end
+for _,name in {"Винты","Движение","Подъёмники","Отправление"} do assert(map:FindFirstChild(name)) end
+assert(game:GetService("ReplicatedStorage").Courier:IsA("RemoteEvent"))
+print("Streamable scenery parts:",count)
 assert(props["Экспресс"]==1 and map["Расписание"].Display.Departure)
 for i=1,3 do assert(map["Рекорды"].Display["Place"..i]) end
 assert(map["Вокзал"].CanCollide and map["Заказ"].Parent==map)
