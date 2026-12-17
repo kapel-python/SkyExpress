@@ -302,7 +302,9 @@ ch[R.candy]=tool
 tick(.1)
 assert(root.Anchored and p.CandyTrip==now)
 tick(R.swallow)
-step(R.islandX,3,15)
+ch[R.candy]=tool
+tick(.1)
+assert(not root.Anchored and not ch[R.candy])
 assert(p.CandyTrip==0 and p.Phase=="Running" and p.World==2 and root.Position.X==A.origin and root.Position.Z==12)
 for i=1,A.count do
  for j=1,14 do

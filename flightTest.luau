@@ -20,7 +20,7 @@ local ch={HumanoidRootPart=root,UpperTorso=torso,
 local events={}
 local p={GetAttribute=function(self,k)return self[k]end,
  GetAttributeChangedSignal=function(self,key) events[key]=signal() return events[key] end,
- Loaded=true,Character=ch,CharacterAdded=signal(),Name="TestPilot",Phase="Lobby"}
+ CameraMinZoomDistance=.5,CharacterRemoving=signal(),Loaded=true,Character=ch,CharacterAdded=signal(),Name="TestPilot",Phase="Lobby"}
 local services={ReplicatedStorage=rep,RunService=run,Players={LocalPlayer=p},
  TweenService={Create=function()return {Play=function()end} end},Debris={AddItem=function()end}}
 local objects={}
@@ -155,6 +155,7 @@ services.Debris.AddItem=function()end
 local vector=r.Vector3.new
 local function instance(kind)
  local o=obj(kind)
+ function o:Clone() return table.clone(self) end
  function o:Play() end
  return o
 end
@@ -164,7 +165,7 @@ local cf=r.CFrame
 local cam=workspace.CurrentCamera
 now=100
 workspace.GetServerTimeNow=function() return now end
-local shoulder={C0=cf.new(1,.5,0),Parent=ch}
+local shoulder={IsA=function()return true end,C0=cf.new(1,.5,0),Parent=ch}
 local head={CFrame=cf.new(0,64.5,0),Parent=ch}
 ch.FindFirstChild=function(self,name)
  return ({Head=head,HumanoidRootPart=root,RightShoulder=shoulder})[name]
@@ -187,9 +188,14 @@ for _,width in {390,1600} do
  for frame=0,139 do
   now=100+frame/30
   assert(scene.step(100,1/30))
-  assert(cam.CameraType==r.Enum.CameraType.Scriptable and not gui.Enabled)
+  assert(cam.CameraType==r.Enum.CameraType.Custom and p.CameraMinZoomDistance>=5 and not gui.Enabled)
   assert(cam.CFrame.Position.Magnitude<200)
-  if frame==118 then assert(body.Size.X>15 and beak.Size.X>8) end
+  if frame==118 then
+   assert(body.Size.X>15 and beak.Size.X>8)
+   local at=cam.CFrame:PointToObjectSpace(body.CFrame.Position)
+   local half=-at.Z*math.tan(math.rad(cam.FieldOfView/2))
+   assert(math.abs(at.X)<half*width/840 and math.abs(at.Y)<half)
+  end
  end
  root.Position=vector(R.islandX,63,0)
  assert(not scene.step(-1,.03))
@@ -199,4 +205,18 @@ for _,width in {390,1600} do
  assert(gui.Enabled)
 end
 assert(notes==2)
+now=102
+local interrupted=aurora(gui,p,pet,{},instance,function()end,R)
+assert(interrupted.step(100,.03))
+p.Character=nil
+assert(not interrupted.step(100,.03))
+interrupted.stop()
+assert(gui.Enabled and p.CameraMinZoomDistance==.5 and cam.FieldOfView==70 and pet.Parent)
+p.Character=ch
+root.Position=vector(0,63,0)
+local delayed=aurora(gui,p,pet,{},instance,function()end,R)
+assert(delayed.step(100,.03))
+assert(not delayed.step(-1,.03))
+assert(cam.CameraSubject==h and p.CameraMinZoomDistance==.5)
+delayed.stop()
 print("Aurora camera, growth, beak, cleanup and musical keys OK")

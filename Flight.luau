@@ -384,10 +384,21 @@ end
 local accumulated=0
 local phase
 local scene
+local interrupted=false
+local removal=player.CharacterRemoving:Connect(function()
+ interrupted=attr("CandyTrip")~=0
+ if scene then scene.stop() scene=nil end
+ petPos=nil
+end)
 local function animate(dt)
  local state=attr("CandyTrip")
- if state~=0 and not scene and player.Character then
-  scene=require(rep:WaitForChild("CandyScene"))(gui,player,pet,folder,part,burst,R)
+ if state==0 then interrupted=false end
+ local activeRoot,human=getRoot()
+ if state~=0 and not interrupted and not scene and activeRoot and human and human.Health>0 then
+  local ok,result=pcall(function()
+   return require(rep:WaitForChild("CandyScene"))(gui,player,pet,folder,part,burst,R)
+  end)
+  if ok then scene=result else interrupted=true warn("CandyScene",result) end
  end
  if scene then
   if state==0 or not player.Character then
@@ -433,6 +444,7 @@ end
 local anim=run.RenderStepped:Connect(animate)
 gui.Destroying:Connect(function()
  if scene then scene.stop() end
+ removal:Disconnect()
  anim:Disconnect()
  pet:Destroy()
  bag:Destroy()

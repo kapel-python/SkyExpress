@@ -304,6 +304,7 @@ local function tickPlayer(p,s,now,dt)
  local tool=ch:FindFirstChild(R.candy)
  if tool and tool:IsA("Tool") then
   h:UnequipTools()
+  if s.trip==-1 then move(p,s) return end
   if not s.trip and not immobilized(s) and not root.Anchored and now>=(s.cooldown or 0)
     and root.Position.Y>=60 and root.Position.Y<90 and math.abs(root.Position.X-R.course(s.World).origin)<48 then
    s.trip=now

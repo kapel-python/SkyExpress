@@ -6,12 +6,14 @@ local function ease(t,a,b)
 end
 return function(gui,player,pet,folder,part,burst,R)
  local camera=workspace.CurrentCamera
- local oldType,oldFov=camera.CameraType,camera.FieldOfView
+ local oldFov=camera.FieldOfView
+ local oldZoom=player.CameraMinZoomDistance
  local ch=player.Character
  local root=ch:FindFirstChild("HumanoidRootPart")
  local head=ch:FindFirstChild("Head")
  local hand=ch:FindFirstChild("RightHand") or ch:FindFirstChild("Right Arm")
  local shoulder=ch:FindFirstChild("RightShoulder",true) or ch:FindFirstChild("Right Shoulder",true)
+ if shoulder and not shoulder:IsA("Motor6D") then shoulder=nil end
  local rest=shoulder and shoulder.C0
  local base=root and root.CFrame
  local fx=Instance.new("Folder")
@@ -39,6 +41,11 @@ return function(gui,player,pet,folder,part,burst,R)
  title.Text="Станция 0  •  Поющие облака"
  title.Visible=false
  title.Parent=veil
+ local hint=title:Clone()
+ hint.Text="Для возврата выбери Радужку ещё раз"
+ hint.Position=UDim2.fromScale(.1,.11)
+ hint.Size=UDim2.fromScale(.8,.045)
+ hint.Parent=veil
  local function ping(rate)
   local s=Instance.new("Sound")
   s.SoundId="rbxasset://sounds/electronicpingshort.wav"
@@ -71,10 +78,16 @@ return function(gui,player,pet,folder,part,burst,R)
  local function release()
   if restored then return end
   restored=true
-  if rest and shoulder.Parent then shoulder.C0=rest end
-  pet.Parent=folder
-  camera.CameraType=oldType
+  player.CameraMinZoomDistance=oldZoom
   camera.FieldOfView=oldFov
+  local current=workspace.CurrentCamera
+  local human=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+  if current and human then
+   current.CameraSubject=human
+   current.CameraType=Enum.CameraType.Custom
+  end
+  pet.Parent=folder
+  if rest and shoulder.Parent then shoulder.C0=rest end
   fx:Destroy()
   gui.Enabled=true
  end
@@ -89,6 +102,7 @@ return function(gui,player,pet,folder,part,burst,R)
   if not root or not root.Parent or player.Character~=ch or not head or not head.Parent then
    release()
    gui.Enabled=true
+   hint.Visible=false
    title.Visible=false
    veil.BackgroundTransparency=1
    pink.Enabled=false
@@ -96,9 +110,11 @@ return function(gui,player,pet,folder,part,burst,R)
   end
   if state==-1 then
    if not arrived then
-    if math.abs(root.Position.X-R.islandX)>30 and not restored then return true end
-    arrived=os.clock()
     release()
+    veil.BackgroundTransparency=1
+    if math.abs(root.Position.X-R.islandX)>30 then return false end
+    arrived=os.clock()
+    hint.Visible=true
     camera.CFrame=CFrame.lookAt(root.Position+V(0,6,12),root.Position+V(0,2,-6))
     ping(1.75)
    end
@@ -123,7 +139,8 @@ return function(gui,player,pet,folder,part,burst,R)
   if restored then return false end
   gui.Enabled=false
   pet.Parent=nil
-  camera.CameraType=Enum.CameraType.Scriptable
+  -- Keep Roblox following the avatar even if a frame fails.
+  player.CameraMinZoomDistance=math.max(oldZoom,5)
   local t=math.max(0,workspace:GetServerTimeNow()-state)
   local lift=ease(t,.06,.75)
   local bite=ease(t,.68,.94)
@@ -192,15 +209,32 @@ return function(gui,player,pet,folder,part,burst,R)
    o.Transparency=1-.85*bite*(1-rush)
   end
   local orbit=ease(t,.95,3.75)
-  local angle=-1.05+1.25*orbit
+  local angle=-1.05+2.35*orbit
   local zoom=math.max(1,1.17*camera.ViewportSize.Y/math.max(1,camera.ViewportSize.X))
-  local distance=(6+10*grow)*zoom
+  local distance=(6+7*grow)*zoom
   local eye=V(math.cos(angle)*distance,2.4+grow*2,math.sin(angle)*distance)
-  eye=eye:Lerp(V(0,2.1,-1.2),rush)
-  local aim=V(0,1.2+grow,-.4-6*orbit)
+  eye=eye:Lerp(V(0,2.1,4),rush)
+  local aim=V(0,1.2+grow,-.4-10*orbit)
   camera.CFrame=CFrame.lookAt(base:PointToWorldSpace(eye),base:PointToWorldSpace(aim))*A(0,0,.065*math.sin(t*4)*bite)
   camera.FieldOfView=59+12*math.sin(grow*math.pi)+22*rush
   return true
  end
- return {step=step,stop=stop}
+ local failed=false
+ local function guardedStep(state,dt)
+  if failed then return false end
+  if state>0 and workspace:GetServerTimeNow()-state>R.swallow+.5 then
+   release()
+   veil.BackgroundTransparency=1
+   return false
+  end
+  local ok,result=pcall(step,state,dt)
+  if not ok then
+   failed=true
+   stop()
+   warn("CandyScene",result)
+   return false
+  end
+  return result
+ end
+ return {step=guardedStep,stop=stop}
 end
