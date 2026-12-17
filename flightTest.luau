@@ -3,85 +3,148 @@ local r=require("@lune/roblox")
 local luau=require("@lune/luau")
 local function signal()
  local s={}
- function s:Connect(cb) self.fire=cb return {Disconnect=function() end} end
+ function s:Connect(cb) self.fire=cb return {Disconnect=function() self.fire=nil end} end
  return s
 end
 local R=require("./Route")
 local remote={OnClientEvent=signal()}
 local rep={WaitForChild=function(_,key) return key=="Route" and R or remote end}
-local run={BindToRenderStep=function(self,_,_,cb) self.guide=cb end,RenderStepped=signal(),UnbindFromRenderStep=function() end}
-local cf=r.CFrame
-local root={Position=r.Vector3.new(0,63,25)}
-local h={FloorMaterial=r.Enum.Material.Plastic,MoveDirection=r.Vector3.new(0,0,-1)}
-local ch={WaitForChild=function()return root end,FindFirstChild=function()return root end,FindFirstChildOfClass=function()return h end}
-local p={GetAttribute=function(self,k)return self[k]end,GetAttributeChangedSignal=function(self) self.change=signal() return self.change end,Loaded=true,Character=ch,CharacterAdded=signal(),Name="TestPilot"}
-local services={ReplicatedStorage=rep,RunService=run,Players={LocalPlayer=p},TweenService={Create=function()return {Play=function()end} end},Debris={AddItem=function()end}}
+local run={RenderStepped=signal()}
+local V,T=r.Vector3.new,r.CFrame.new
+local root={Position=V(0,63,-R.start),Size=V(2,2,1),AssemblyLinearVelocity=V(0,0,0)}
+local h={FloorMaterial=r.Enum.Material.Plastic,MoveDirection=V(0,0,0),WalkSpeed=17,Health=100,HipHeight=2}
+local torso={CFrame=T(root.Position),Size=V(2,2,1)}
+local ch={HumanoidRootPart=root,UpperTorso=torso,
+ WaitForChild=function(self,name)return self[name] end,FindFirstChild=function(self,name)return self[name] end,
+ FindFirstChildOfClass=function()return h end}
+local events={}
+local p={GetAttribute=function(self,k)return self[k]end,
+ GetAttributeChangedSignal=function(self,key) events[key]=signal() return events[key] end,
+ Loaded=true,Character=ch,CharacterAdded=signal(),Name="TestPilot",Phase="Lobby"}
+local services={ReplicatedStorage=rep,RunService=run,Players={LocalPlayer=p},
+ TweenService={Create=function()return {Play=function()end} end},Debris={AddItem=function()end}}
+local objects={}
 local function obj(k)
- return {Name=k,Destroy=function() end,PivotTo=function(self,c) self.pose=c end}
-end
-local workspace={GetServerTimeNow=function()return 100 end,WaitForChild=function()return nil end,CurrentCamera={CFrame=cf.new(0,69,43)},Gravity=160}
-local gui={AutoRun=true,Destroying=signal(),GetAttribute=p.GetAttribute,SetAttribute=function(self,k,v)self[k]=v end}
-local env={game={GetService=function(_,k)return services[k]end},task={spawn=function(f,...) f(...) end},script={Parent=gui},require=function(m)return m end,workspace=workspace,Instance={new=obj},TweenInfo={new=function()return {}end}}
-for _,k in {"Vector3","Color3","Enum","CFrame","NumberSequence","ColorSequence"} do env[k]=r[k] end
-luau.load(fs.readFile("Flight.luau"),{environment=env})()
-for j,at in {0,20,48,60,90,120,240,480,1000} do
- root.Position=r.Vector3.new(0,63,-at)
- p.Wins=j-1
- p.change.fire()
- run.guide(.025)
- run.RenderStepped.fire(.04)
- for _,evt in {"pick","combo","skin","boost","station","restart"} do remote.OnClientEvent.fire(evt,j) end
-end
-gui.Destroying.fire()
-print("Flight mock playback passed")
-
--- Exercise the full cutscene at mobile and desktop aspect ratios.
-env.UDim2=r.UDim2
-services.Debris.AddItem=function()end
-local vector=r.Vector3.new
-local function instance(kind)
- local o=obj(kind)
- function o:Play() end
+ local o={Name=k,Destroy=function(self) self.dead=true end,
+  Clear=function(self)self.cleared=true end,PivotTo=function(self,c) self.pose=c end}
+ table.insert(objects,o)
  return o
 end
-env.Instance.new=instance
-local aurora=luau.load(fs.readFile("Aurora.luau"),{environment=env})()
-local cam=workspace.CurrentCamera
-local now=100
-workspace.GetServerTimeNow=function() return now end
-local shoulder={C0=cf.new(1,.5,0),Parent=ch}
-local head={CFrame=cf.new(0,64.5,0),Parent=ch}
-ch.FindFirstChild=function(self,name)
- return ({Head=head,HumanoidRootPart=root,RightShoulder=shoulder})[name]
+local function find(name)
+ for _,o in objects do if o.Name==name then return o end end
 end
-local body={CFrame=cf.new(),Size=vector(1.72,1.62,1.65),Name="Пик"}
-local wing={CFrame=cf.new(1,0,0),Size=vector(1,.2,.4),Name="Крыло"}
-local beak={CFrame=cf.new(0,0,.8),Size=vector(.4,.2,.3),Name="Клюв"}
-local pet={Clone=function()
- return {PrimaryPart=body,GetChildren=function()return {body,wing,beak} end}
-end}
-local notes=0
-for _,width in {390,1600} do
- cam.ViewportSize=r.Vector2.new(width,840)
- cam.CameraType=r.Enum.CameraType.Custom
- cam.FieldOfView=70
- root.CFrame=cf.new(0,63,0)
- root.Position=root.CFrame.Position
- root.Parent=ch
- local scene=aurora(gui,p,pet,{},instance,function() notes+=1 end,R)
- for frame=0,139 do
-  now=100+frame/30
-  assert(scene.step(100,1/30))
-  assert(cam.CameraType==r.Enum.CameraType.Scriptable and not gui.Enabled)
-  assert(cam.CFrame.Position.Magnitude<200)
-  if frame==118 then assert(body.Size.X>15 and beak.Size.X>8) end
+local function countCoins(visible)
+ local n=0
+ for _,o in objects do
+  if (o.Name=="Искра" or o.Name=="Суперискра") and o.PrimaryPart and (not visible or o.Parent) then n+=1 end
  end
- root.Position=vector(R.islandX,63,0)
- assert(not scene.step(-1,.03))
- scene.step(-1,.03)
- assert(not gui.Enabled and cam.CameraType==r.Enum.CameraType.Custom and cam.FieldOfView==70)
- scene.stop()
- assert(gui.Enabled)
+ return n
 end
-assert(notes==2)
-print("Aurora camera, growth, beak, cleanup and musical keys OK")
+local function prop(name,d)
+ return {Name=name,IsA=function(_,k)return k=="Model" end,PrimaryPart=true,
+  GetPivot=function()return T(0,75,-d)end,PivotTo=function(self,cf) self.pose=cf end}
+end
+local hand,parcel,rotor,planet=prop("Часы",-51),prop("Почта",-24),prop("Ветряк",232),prop("Орбита",1300)
+local train=prop("Экспресс",-132)
+local timetable={}
+local prompt={}
+local function get(self,name)return self[name] end
+local map={FindFirstChild=get,WaitForChild=get,["Расписание"]={FindFirstChild=get,Display={FindFirstChild=get,Departure=timetable}},["Заказ"]={WaitForChild=get,Fragile=prompt},
+ ["Винты"]={GetChildren=function()return {rotor}end},
+ ["Движение"]={GetChildren=function()return {hand,parcel,planet,train}end}}
+local now=100
+local workspace={GetServerTimeNow=function()return now end,WaitForChild=get,["Небесный экспресс"]=map,
+ CurrentCamera={CFrame=T(0,69,43)}}
+local gui={Destroying=signal()}
+local env={game={GetService=function(_,k)return services[k]end},task={spawn=function(f,...) f(...) end},
+ script={Parent=gui},require=function(m)return m end,workspace=workspace,Instance={new=obj},
+ os={clock=function()return now end},TweenInfo={new=function()return {}end}}
+for _,k in {"Vector3","Color3","Enum","CFrame","NumberSequence","ColorSequence"} do env[k]=r[k] end
+luau.load(fs.readFile("Flight.luau"),{environment=env})()
+local function frame(dt)
+ now+=dt
+ torso.CFrame=T(root.Position)
+ run.RenderStepped.fire(dt)
+ assert(not h.Jump and h.WalkSpeed==17,"visuals must never control movement")
+end
+local send=remote.OnClientEvent.fire
+frame(.05)
+local pet,bag,gem,trail=find("Пик"),find("Почтовая сумка"),find("Кристалл"),find("Trail")
+assert(pet.Parent and bag.Parent and countCoins(false)==0)
+assert(prompt.Enabled and gem.Transparency==1)
+local pose,clock=pet.pose,hand.pose
+frame(.08)
+assert(pet.pose~=pose and clock~=hand.pose and parcel.pose and not rotor.pose and not planet.pose)
+local parked=train.pose
+assert(timetable.Text=="Посадка  •  6 с")
+now=110
+frame(.05)
+assert(parked~=train.pose and timetable.Text=="Прибытие через 18 с")
+p.Fragile=true
+events.Fragile.fire()
+send("fragile")
+assert(not prompt.Enabled and gem.Transparency==0)
+workspace.CurrentCamera.CFrame=T(root.Position)
+frame(.05)
+assert(not pet.Parent and not bag.Parent)
+workspace.CurrentCamera.CFrame=T(0,69,43)
+p.Phase="Countdown"
+root.Position=V(0,63,12)
+send("face")
+frame(.05)
+assert(trail.cleared and not trail.Enabled and countCoins(true)>0)
+p.Phase="Running"
+send("go")
+h.MoveDirection=V(0,0,-1)
+h.FloorMaterial=r.Enum.Material.Air
+root.AssemblyLinearVelocity=V(0,30,-17)
+local feather=find("Перо")
+local folded=feather.CFrame.Position.X
+for _=1,5 do frame(.04) end
+assert(trail.Enabled and find("Толчок") and math.abs(feather.CFrame.Position.X-folded)>.2)
+h.FloorMaterial=r.Enum.Material.Plastic
+root.AssemblyLinearVelocity=V(0,0,-17)
+frame(.05)
+assert(find("Касание"))
+local visible=countCoins(true)
+send("pick",1)
+send("pick",1)
+frame(.05)
+assert(countCoins(true)==visible-1)
+p.Fragile=false
+events.Fragile.fire()
+send("broken")
+send("face")
+frame(.05)
+assert(prompt.Enabled and gem.Transparency==1)
+ch.UpperTorso=nil
+ch.Torso=torso
+p.CharacterAdded.fire(ch)
+for j,at in {0,20,48,60,90,120,240,480,1000,1300,1600,1800} do
+ root.Position=V(0,63,-at)
+ p.Wins=j-1
+ p.Boost=now+1.65
+ events.Wins.fire()
+ frame(.04)
+ for _,evt in {"pick","combo","skin","boost","station","bought"} do send(evt,j) end
+end
+assert(planet.pose and rotor.pose and bag.Parent and countCoins(false)<#R.items/2)
+p.Phase="Lobby"
+send("restart")
+frame(.05)
+assert(countCoins(true)==0)
+p.Phase="Countdown"
+root.Position=V(0,63,12)
+frame(.05)
+assert(countCoins(true)==visible)
+p.World=2
+events.World.fire()
+root.Position=V(R.aurora.origin,63,12)
+frame(.05)
+for _,o in objects do
+ if o.Name=="Искра" and o.PrimaryPart and o.Parent then assert(o.pose.Position.X>1000) end
+end
+assert(countCoins(true)>0)
+gui.Destroying.fire()
+assert(not run.RenderStepped.fire and pet.dead and bag.dead)
+print("Flight: courier R6/R15, manual jump, landing, companion, scenery, fragile cargo, pooled pickups and restart OK")

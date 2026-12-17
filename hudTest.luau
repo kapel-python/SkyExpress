@@ -10,8 +10,9 @@ local function signal()
  s.Once=s.Connect
  return s
 end
-local function run(w,h,finish,export)
- local remote={OnClientEvent=signal(),FireServer=function() end}
+local function run(w,h,export)
+ local requests={}
+ local remote={OnClientEvent=signal(),FireServer=function(_,message) table.insert(requests,message) end}
  local rep={WaitForChild=function(_,key) return key=="Route" and R or remote end}
  local calls={}
  local frame={BindToRenderStep=function(_,key,n,cb) calls[key]=cb end}
@@ -27,14 +28,20 @@ local function run(w,h,finish,export)
  gui.AbsoluteSize=r.Vector2.new(w,h)
  function gui:SetAttribute(k,v)self[k]=v end
  function gui:GetAttribute(k)return self[k]end
- local root={Position=r.Vector3.new(0,63,25)}
- local hum={MoveDirection=r.Vector3.new(),Move=function(self,v)self.MoveDirection=v end}
- local p={AttributeChanged=signal(),Character={FindFirstChild=function()return root end,FindFirstChildOfClass=function()return hum end},GetAttribute=function(self,k)return self[k]end,Loaded=true,PB=false}
+ local root={Position=r.Vector3.new(0,63,-R.start)}
+ local hum={MoveDirection=r.Vector3.new(),Move=function()error("Movement must stay manual") end}
+ local p={AttributeChanged=signal(),Character={FindFirstChild=function()return root end,FindFirstChildOfClass=function()return hum end},GetAttribute=function(self,k)return self[k]end,Loaded=false,PB=false,Phase="Lobby",loadedChanged=signal()}
+ function p:GetAttributeChangedSignal(k) assert(k=="Loaded") return self.loadedChanged end
  local top={TopbarInset=r.Rect.new(163,0,w-2,58),GetPropertyChangedSignal=function()return signal() end}
- local services={GuiService=top,ReplicatedStorage=rep,Players={LocalPlayer=p},RunService=frame,UserInputService=input,TweenService={Create=function(_,o,_,props) return {Play=function()for k,v in props do o[k]=v end end} end},Debris={AddItem=function()end}}
+ local services={Lighting={ClockTime=13.7},GuiService=top,ReplicatedStorage=rep,Players={LocalPlayer=p},RunService=frame,UserInputService=input,TweenService={Create=function(_,o,_,props) return {Play=function()for k,v in props do o[k]=v end end} end},Debris={AddItem=function()end}}
  local game={GetService=function(_,k)return services[k]end}
- local workspace={CurrentCamera={FieldOfView=70},GetServerTimeNow=function()return 123.45 end}
- local env={script={Parent=gui},game=game,require=function(a)return a end,workspace=workspace,Instance={new=obj},TweenInfo={new=function()return {}end},task={defer=function(f)f()end,delay=function()end},Random={new=function()return {NextNumber=function()return .5 end,NextInteger=function()return 6 end} end}}
+ local now=123.45
+ local workspace={CurrentCamera={FieldOfView=70},GetServerTimeNow=function()return now end}
+ local delayed={}
+ local function delay(duration,cb,...)
+  table.insert(delayed,{untilTime=now+duration,run=cb,args={...}})
+ end
+ local env={os={clock=function()return now end},script={Parent=gui},game=game,require=function(a)return a end,workspace=workspace,Instance={new=obj},TweenInfo={new=function()return {}end},task={defer=function(f)f()end,delay=delay},Random={new=function()return {NextNumber=function()return .5 end,NextInteger=function()return 6 end} end}}
  for _,key in {"Vector3","Color3","UDim","UDim2","Vector2","ColorSequence","ColorSequenceKeypoint","Enum","CFrame"} do env[key]=r[key] end
  luau.load(source,{environment=env})()
  calls.Express(.016)
@@ -42,14 +49,17 @@ local function run(w,h,finish,export)
  local byName={}
  local function walk(o)
   if o.Name then byName[o.Name]=o end
-  assert(o.Text~="К станции")
+  assert(o.Text~="Автобег" and o.Name~="AutoRun")
   for _,node in o.children do walk(node) end
  end
  walk(gui)
  local function bounds(n)
   local node=byName[n]
   local s=node.children[1].Scale
-  return node.Position.X.Offset,node.Position.Y.Offset,node.Position.X.Offset+node.Size.X.Offset*s,node.Position.Y.Offset+node.Size.Y.Offset*s
+  local a=node.AnchorPoint or r.Vector2.new()
+  local l=node.Position.X.Offset+node.Position.X.Scale*w-node.Size.X.Offset*s*a.X
+  local t=node.Position.Y.Offset+node.Position.Y.Scale*h-node.Size.Y.Offset*s*a.Y
+  return l,t,l+node.Size.X.Offset*s,t+node.Size.Y.Offset*s
  end
  local function check()
   local left,ty,right,bt=bounds("Route")
@@ -62,34 +72,6 @@ local function run(w,h,finish,export)
   assert(c<=left or bt<=b)
   assert(right<=x or bt<=y)
   assert(t>d and btm<h-56)
- end
- check()
- top.TopbarInset=r.Rect.new(220,0,w-22,58)
- top.TopbarInset=top.TopbarInset
- gui.prop.fire()
- check()
- top.TopbarInset=r.Rect.new(163,0,w-2,58)
- gui.prop.fire()
- p.Coins=220 p.Speed=3 p.Jump=3 p.Station=2 p.Sparks=28 p.Start=97.63
- root.Position=r.Vector3.new(0,63,-369)
- p.AttributeChanged.fire()
- calls.Express(.016)
- if finish then
-  p.Wins=3 p.Station=6 p.PB=true p.Bonus=465 p.Earned=2831 p.EndTime=60.33 p.Sparks=77 p.Perfect=5
-  p.AttributeChanged.fire()
- else
-  input.InputBegan.fire({KeyCode=r.Enum.KeyCode.R},false)
-  calls.Express(.016)
-  assert(gui.AutoRun and hum.MoveDirection.Z<0)
-  input.InputBegan.fire({KeyCode=r.Enum.KeyCode.R},false)
-  assert(not gui.AutoRun)
-  local button=byName.AutoRun
-  local idle=button.BackgroundColor3
-  button.Activated.fire()
-  assert(gui.AutoRun and button.BackgroundColor3.G>button.BackgroundColor3.R+.4)
-  button.Activated.fire()
-  assert(not gui.AutoRun and button.BackgroundColor3==idle)
-  if w==844 then button.Activated.fire() end
  end
  local function color(col)
   if not col then return nil end
@@ -110,14 +92,167 @@ local function run(w,h,finish,export)
   end
   return el
  end
- if export then
-  fs.writeFile("preview/hud"..w..(finish and "f" or "")..".json",serde.encode("json",json(gui)))
+ local function save(suffix)
+  if export then fs.writeFile("preview/hud"..w..suffix..".json",serde.encode("json",json(gui))) end
  end
- for _,data in {{"pick",3,3,25},{"combo",6,12},{"clean",15},{"skin","Радуга"},{"need",12},{"bought","Jump",2},{"station",3,150},{"boost"},{"back"},{"restart"}} do
+ local function key(name,used) input.InputBegan.fire({KeyCode=r.Enum.KeyCode[name]},used) end
+ local function paint()
+  for i=#delayed,1,-1 do
+   local call=delayed[i]
+   if call.untilTime<=now then
+    table.remove(delayed,i)
+    call.run(table.unpack(call.args))
+   end
+  end
+  p.AttributeChanged.fire()
+  calls.Express(.016)
+ end
+ local function layout()
+  check()
+  local active={}
+  for _,n in {"Route","Resources","Speed","Jump","Dispatch","Itinerary","Fragile","Leave","Signal","Finish"} do
+   if not byName[n].Visible then continue end
+   local l,t,x,b=bounds(n)
+   assert(l>=0 and t>=0 and x<=w and b<=h,n.." offscreen")
+   if input.TouchEnabled and (n=="Dispatch" or n=="Itinerary") then
+    local margin=math.min(w,h)>500 and 170 or 100
+    assert(b<=h-margin or l>=margin and x<=w-margin,"HUD touches mobile controls")
+   end
+   for _,other in active do
+    local left,topY,right,bottom=bounds(other)
+    assert(l>=right or x<=left or t>=bottom or b<=topY,n.." overlaps "..other.." at "..w.."x"..h.." "..p.Phase)
+   end
+   table.insert(active,n)
+  end
+ end
+ assert(not byName.Dispatch.Visible and not byName.Leave.Visible)
+ key("E")
+ key("One")
+ assert(#requests==0)
+ p.Loaded=true
+ p.loadedChanged.fire()
+ paint()
+ calls.ExpressIntro(.016)
+ for _,inset in {r.Rect.new(220,0,w-22,58),r.Rect.new(163,0,w-2,58)} do
+  top.TopbarInset=inset
+  gui.prop.fire()
+  layout()
+ end
+ assert(byName.Dispatch.Visible and not byName.Leave.Visible and not byName.Finish.Visible)
+ assert(not byName.Signal.Visible and not byName.Fragile.Visible)
+ save("l")
+ key("E",true)
+ key("R")
+ calls.Express(.016)
+ assert(#requests==0 and hum.MoveDirection.Magnitude==0 and not hum.Jump)
+ key("One")
+ key("Two")
+ assert(requests[1]=="Speed" and requests[2]=="Jump")
+ p.Fragile=true
+ remote.OnClientEvent.fire("fragile")
+ paint()
+ assert(byName.Fragile.Visible)
+ layout()
+ if input.TouchEnabled then byName.Start.Activated.fire() else key("E") end
+ assert(requests[3]=="start")
+ p.Phase="Countdown"
+ p.Start=now+3
+ root.Position=r.Vector3.new(0,63,12)
+ remote.OnClientEvent.fire("face")
+ for n=3,1,-1 do
+  paint()
+  assert(byName.Signal.Visible and byName.Count.Text==tostring(n))
+  assert(not byName.Dispatch.Visible and not byName.Leave.Visible)
+  assert(byName.Timer.Text=="00:00.00")
+  layout()
+  now+=1
+ end
+ key("One") key("Q") key("Q") key("E")
+ assert(#requests==3)
+ p.Phase="Running"
+ paint()
+ remote.OnClientEvent.fire("go")
+ assert(byName.Signal.Visible and byName.Count.Text=="Вперёд!")
+ layout()
+ now+=25.82
+ p.Coins=220 p.Speed=3 p.Jump=3 p.Station=2 p.Sparks=28
+ root.Position=r.Vector3.new(0,63,-369)
+ paint()
+ assert(not byName.Signal.Visible and byName.Leave.Visible)
+ assert(byName.Timer.Text=="00:25.82" and byName.Mission.Text==R.missions[3])
+ assert(hum.MoveDirection.Magnitude==0 and not hum.Jump)
+ layout()
+ save("")
+ p.Fragile=false
+ paint()
+ remote.OnClientEvent.fire("broken")
+ assert(not byName.Fragile.Visible)
+ key("Q")
+ now+=3.1
+ paint()
+ key("Q")
+ assert(#requests==3)
+ key("Q")
+ assert(requests[4]=="lobby")
+ byName.LeaveButton.Activated.fire()
+ assert(#requests==4)
+ byName.LeaveButton.Activated.fire()
+ assert(requests[5]=="lobby")
+ for _,data in {{"pick",3,3,25},{"combo",6,12},{"clean",15},{"skin","Радуга"},{"need",12},{"bought","Jump",2},{"station",3,150},{"boost"},{"back"}} do
   remote.OnClientEvent.fire(table.unpack(data))
  end
+ p.Phase="Finished"
+ p.Fragile=true p.Wins=3 p.Station=R.count p.PB=true p.Bonus=R.fragileBonus+465 p.Earned=5031 p.EndTime=89.33 p.Sparks=107 p.Perfect=5
+ paint()
+ assert(byName.Finish.Visible and not byName.Dispatch.Visible and not byName.Leave.Visible)
+ assert(string.find(byName.Bonus.Text,tostring(R.fragileBonus)))
+ layout()
+ save("f")
+ if input.TouchEnabled then byName.FinishButton.Activated.fire() else key("E") end
+ assert(requests[6]=="again")
+ p.Phase="Lobby" p.Best=p.EndTime p.Fragile=false p.Station=0 p.Start=0 p.EndTime=0
+ remote.OnClientEvent.fire("restart")
+ paint()
+ assert(not byName.Finish.Visible and byName.Dispatch.Visible and not byName.Fragile.Visible)
+ assert(string.find(byName.Record.Text,"01:29.33",1,true))
+ remote.OnClientEvent.fire("depot")
+ key("E")
+ assert(requests[7]=="start")
+ p.World=1 now=100
+ root.Position=r.Vector3.new(0,63,122)
+ paint()
+ assert(byName.Mission.Text:find("Удерживай"))
+ root.Position=r.Vector3.new(0,63,75)
+ calls.Express(.016)
+ assert(byName.Mission.Text:find("Аврору"))
+ p.Phase="Train" p.SeatX=4
+ now=100 p.Departure=106
+ root.Anchored=true
+ paint()
+ layout()
+ assert(not byName.Dispatch.Visible and not byName.Clouds.Visible)
+ key("E") key("Q") key("One")
+ assert(#requests==7)
+ now=109
+ paint()
+ assert(byName.Clouds.Visible and byName.Clouds.BackgroundTransparency<.01)
+ assert(math.abs(root.CFrame.Position.X-R.aurora.origin/2-4)<.01)
+ now=112
+ p.World=2 p.Phase="Lobby"
+ root.Anchored=false
+ paint()
+ layout()
+ assert(not byName.Clouds.Visible and services.Lighting.ClockTime==18.95)
+ p.Phase="Running" p.Station=4 p.Start=100
+ paint()
+ assert(byName.Mission.Text==R.aurora.missions[5])
+ layout()
+ p.Phase="Finished" p.Sparks=70 p.Station=5 p.EndTime=40
+ paint()
+ layout()
+ assert(byName.Finish.Visible)
 end
-for _,size in {{1280,720},{844,390},{917,413},{640,315},{667,320},{1024,461},{430,880},{768,1024},{320,480},{375,720},{320,515},{568,270},{1920,1080}} do
- for _,finish in {false,true} do run(size[1],size[2],finish,require("@lune/process").args[1]=="export") end
+for _,size in {{1280,720},{844,390},{917,413},{640,315},{667,320},{1024,461},{430,880},{768,1024},{320,480},{375,720},{320,515},{568,270},{480,640},{540,865},{1920,1080}} do
+ run(size[1],size[2],require("@lune/process").args[1]=="export")
 end
-print("HUD layouts, topbar, toggles, keyboard, race + finish OK")
+print("HUD layouts, keyboard, touch, lobby, countdown, manual race, fragile cargo, finish + replay OK")

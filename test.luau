@@ -1,121 +1,356 @@
 local fs=require("@lune/fs")
 local luau=require("@lune/luau")
+local r=require("@lune/roblox")
+local V=r.Vector3.new
 local function signal()
  local s={}
  function s:Connect(cb) self.fire=cb end
  return s
 end
 local R=require("./Route")
-local remote={OnServerEvent=signal(),FireClient=function()end}
+local events={}
+local remote={OnServerEvent=signal(),FireClient=function(_,p,kind,...)
+ events[kind]=(events[kind] or 0)+1
+end}
 local rep={WaitForChild=function(_,name) return if name=="Route" then R else remote end}
 local players={PlayerAdded=signal(),PlayerRemoving=signal(),GetPlayers=function()return {}end}
 local run={Heartbeat=signal()}
 local data={}
 local db={GetAsync=function(_,k)return data[k] end,UpdateAsync=function(_,k,cb)data[k]=cb(data[k]) return data[k] end}
-local services={Players=players,RunService=run,ReplicatedStorage=rep,DataStoreService={GetDataStore=function()return db end},HttpService={GenerateGUID=function() return "id" end}}
+local services={Players=players,RunService=run,ReplicatedStorage=rep,DataStoreService={GetDataStore=function(_,name)
+ assert(name=="Express_v1")
+ return db
+end},HttpService={GenerateGUID=function() return "id" end}}
 local now=100
-local workspace={GetServerTimeNow=function()return now end}
+local counter={Position=V(23,62.7,61)}
+local stops={{Position=V(0,62.6,125)},{Position=V(R.aurora.origin,62.6,125)}}
+local cycles=0
+local lifts={GetChildren=function()
+ local blocks={}
+ for _,course in {R,R.aurora} do
+  for i,stage in course.stages do
+   for _,b in ipairs(stage) do
+    if b.period then
+     table.insert(blocks,{CFrame=r.CFrame.new(course.origin,0,-((i-1)*R.length+b.at))})
+    end
+   end
+  end
+ end
+ return blocks
+end}
+services.TweenService={Create=function(_,_,info,goal)
+ assert(info.duration>1 and info.repeatCount==-1 and info.reverse)
+ assert(math.abs(goal.CFrame.Position.Y+2.1)<.01)
+ return {Play=function() cycles+=1 end}
+end}
+local board={FindFirstChild=function(self,k) return self[k] end,Place1={},Place2={},Place3={}}
+local map={FindFirstChild=function(_,name)
+ if name=="Рекорды" then return {FindFirstChild=function(_,k) assert(k=="Display") return board end} end
+ if name=="Подъёмники" then return lifts end
+ if name=="Посадка" then return stops[1] end
+ if name=="Посадка Аврора" then return stops[2] end
+ assert(name=="Заказ")
+ return counter
+end}
+local workspace={GetServerTimeNow=function()return now end,FindFirstChild=function(_,name)
+ assert(name=="Небесный экспресс")
+ return map
+end}
 local game={GetService=function(_,k)return services[k]end,BindToClose=function()end}
 local mt={__newindex=function(t,k,v)rawset(t,k,v) if k=="Parent" then v[t.Name]=t end end}
-local t={spawn=function(fn,...) if select("#",...)>0 then fn(...) end end,wait=function()return false end}
+local timeout
+local t={delay=function(seconds,callback) assert(seconds==10) timeout=callback end,spawn=function(fn,...) if select("#",...)>0 then fn(...) end end,wait=function()return false end}
 local source=fs.readFile("Server.luau")
-local env={game=game,workspace=workspace,require=function(m)return m end,DateTime={now=function()return {UnixTimestampMillis=42}end},task=t,Instance={new=function()return setmetatable({},mt)end},Vector3={zero={}},CFrame={new=function(x,y,z)return {X=x,Y=y,Z=z}end},os={clock=function()return now end}}
+local function tweenInfo(duration,_,_,repeatCount,reverse)
+ return {duration=duration,repeatCount=repeatCount,reverse=reverse}
+end
+local env={TweenInfo={new=tweenInfo},game=game,workspace=workspace,require=function(m)return m end,DateTime={now=function()return {UnixTimestampMillis=42}end},
+ task=t,Instance={new=function()return setmetatable({Triggered=signal()},mt)end},Vector3=r.Vector3,
+ CFrame=r.CFrame,Enum=r.Enum,os={clock=function()return now end}}
 luau.load(source,{environment=env})()
+assert(cycles==4)
 local h={Health=100}
 local root={}
-local ch={HumanoidRootPart=root,FindFirstChild=function(self,k)return self[k] end,FindFirstChildOfClass=function()return h end,WaitForChild=function()return root end,PivotTo=function(_,cf)root.Position=cf end}
-local p={UserId=1,CharacterAdded=signal(),Character=ch,SetAttribute=function(self,k,v)self[k]=v end}
-players.PlayerAdded.fire(p)
-local function step(x,y,d)
+local ch={HumanoidRootPart=root,FindFirstChild=function()return root end,FindFirstChildOfClass=function()return h end,
+ WaitForChild=function(_,key)return if key=="Humanoid" then h else root end,PivotTo=function(_,cf)root.Position=cf.Position end}
+local p={Name="Courier",UserId=1,CharacterAdded=signal(),Character=ch,SetAttribute=function(self,k,v)self[k]=v end}
+local function action(key)
  now+=.25
- root.Position={X=x,Y=y+60,Z=-d}
- run.Heartbeat.fire(.25)
+ remote.OnServerEvent.fire(p,key)
 end
-assert(h.WalkSpeed==11 and h.JumpHeight==3.6)
-remote.OnServerEvent.fire(p,"Speed")
-assert(p.Speed==0)
-step(0,3,0)
-for i=1,6 do
+local function tick(dt)
+ now+=dt
+ run.Heartbeat.fire(dt)
+end
+local function step(x,y,d)
+ root.Position=V(x,y+60,-d)
+ tick(.25)
+end
+local function collect(j)
+ local item=R.items[j]
+ step(item.x,item.y,item.d)
+end
+local function takeOrder()
+ step(23,3,-61)
+ counter.Fragile.Triggered.fire(p)
+ assert(p.Fragile)
+end
+local function start()
+ action("start")
+ assert(p.Phase=="Countdown" and p.Start==now+3 and root.Anchored and h.WalkSpeed==0)
+ assert(root.Position.Z==12)
+ local deadline=p.Start
+ action("start")
+ action("return")
+ tick(2.4)
+ assert(p.Phase=="Countdown" and p.Sparks==0 and p.Start==deadline)
+ tick(.15)
+ assert(p.Phase=="Running" and not root.Anchored and h.WalkSpeed==R.speed(p.Speed))
+ step(R.course(p.World).origin,3,0)
+end
+
+players.PlayerAdded.fire(p)
+assert(p.Loaded and p.Phase=="Lobby" and p.Start==0 and root.Position.Z==-R.start)
+assert(h.WalkSpeed==R.speed(0) and h.JumpHeight==R.jump(0) and not h.AutoJumpEnabled)
+action("Speed")
+assert(p.Speed==0 and events.need==1)
+counter.Fragile.Triggered.fire(p)
+assert(not p.Fragile)
+step(-34,13,-61)
+step(0,-12,-81)
+assert(p.Falls==0 and root.Position.Z==-R.start)
+collect(1)
+assert(p.Sparks==0 and p.Start==0 and p.Coins==0 and events.depot==1)
+takeOrder()
+start()
+local deadline=p.Start
+for i=1,R.count do
  for j=1,14 do
-  local item=R.items[(i-1)*14+j]
-  step(item.x,item.y,item.d)
+  local index=(i-1)*14+j
+  collect(index)
   local balance=p.Coins
-  step(item.x,item.y,item.d)
-  assert(p.Coins==balance)
+  collect(index)
+  assert(p.Coins==balance and p.Sparks==index)
  end
- step(0,3,i*180)
- assert(p.Station==i)
+ step(0,3,i*R.length)
+ assert(p.Station==i and p.Perfect==i and p.SectionSparks==0)
  if i==1 then
   step(0,-10,182)
-  assert(root.Position.Z==-183)
+  assert(root.Position.Z==-183 and p.Falls==1 and p.Boost==0 and not p.Fragile and events.broken==1)
+  counter.Fragile.Triggered.fire(p)
+  assert(not p.Fragile)
  end
- remote.OnServerEvent.fire(p,"Speed")
- now+=1
- remote.OnServerEvent.fire(p,"Jump")
- assert(p.Speed==i and p.Jump==i)
+ if i<R.count then
+  local balance=p.Coins
+  local cost=R.cost(i-1)
+  if balance>=cost*2 then
+   action("Speed")
+   remote.OnServerEvent.fire(p,"Speed")
+   action("Jump")
+   assert(p.Speed==i and p.Jump==i and p.Coins==balance-2*cost)
+  end
+ end
 end
-assert(p.Sparks==84 and p.Wins==1 and p.Best>0 and h.WalkSpeed==0)
-now+=1
-remote.OnServerEvent.fire(p,"again")
-assert(p.Station==0 and p.Sparks==0 and p.EndTime==0 and h.WalkSpeed==29)
-local money=p.Coins
+assert(p.Speed>=5 and p.Jump>=5)
+assert(board.Place1.Text:find("Courier") and board.Place2.Text=="")
+local visitor={Name="Express",UserId=2,CharacterAdded=signal(),SetAttribute=p.SetAttribute}
+data.pilot_2={Best1800=56.14}
+players.PlayerAdded.fire(visitor)
+assert(board.Place1.Text:find("Express") and board.Place1.Text:find("00:56.14",1,true))
+assert(board.Place2.Text:find("Courier"))
+players.PlayerRemoving.fire(visitor)
+assert(board.Place1.Text:find("Courier") and board.Place2.Text=="")
+assert(p.Sparks==#R.items and p.Wins==1 and p.Best==now-deadline and p.Start==deadline)
+assert(p.Bonus==R.reward(R.count)+25 and p.PB and p.Phase=="Finished" and root.Anchored and h.WalkSpeed==0)
+local money,best,level=p.Coins,p.Best,p.Speed
+action("start")
+action("Jump")
+tick(2)
+assert(p.Phase=="Finished" and p.Coins==money and p.Wins==1)
+action("again")
+assert(p.Station==0 and p.Sparks==0 and p.EndTime==0 and h.WalkSpeed==R.speed(level))
+assert(p.Phase=="Lobby" and not root.Anchored and p.Falls==0)
 players.PlayerRemoving.fire(p)
+assert(data.pilot_1.Best1800==best)
 players.PlayerAdded.fire(p)
-assert(p.Coins==money and p.Wins==1 and p.Speed==6)
-print("server tests passed",money)
-assert(not p.NoSave)
-step(0,3,-4)
-step(0,3,1)
-for j=1,6 do step(0,3,j*12) end
-assert(p.Streak==6 and p.Earned==55 and p.SectionSparks==6)
+assert(p.Coins==money and p.Wins==1 and p.Speed==level and p.Best==best and not p.NoSave)
+
+start()
+for i=1,6 do collect(i) end
+assert(p.Streak==6 and p.SectionSparks==6 and events.combo>0)
 step(12,3,84)
 step(12,3,89)
 assert(p.Streak==0)
-step(0,3,96)
+collect(8)
 assert(p.Streak==1)
 local once=p.Earned
-remote.OnServerEvent.fire(p,"return")
-assert(p.Streak==0 and p.Earned==once and root.Position.Z==-R.start)
+action("return")
+assert(p.Streak==0 and p.Earned==once and root.Position.Z==12 and p.Falls==1)
 step(0,3,0)
-for i=1,6 do step(0,3,i*12) end
+for i=1,6 do collect(i) end
 assert(p.Earned==once and p.SectionSparks==7)
-for i=7,14 do step(0,3,i*12) end
+for i=7,14 do collect(i) end
 step(0,3,180)
 assert(p.Perfect==1 and p.SectionSparks==0 and p.Earned+money==p.Coins)
 local checkpoint=p.Coins
 step(0,3,920)
 assert(p.Station==1 and p.Coins==checkpoint and root.Position.Z==-183)
-print("combo, clean, reset, persistence, duplicate rewards OK")
-local tool={IsA=function(_,kind)return kind=="Tool" end}
-function h:UnequipTools() ch[R.candy]=nil end
-ch[R.candy]=tool
-step(0,3,183)
-assert(p.Aurora==now and root.Anchored)
-remote.OnServerEvent.fire(p,"return")
-step(0,3,183)
-assert(root.Anchored and p.Aurora>0)
-now+=R.swallow
-run.Heartbeat.fire(.1)
-assert(root.Position.X==R.islandX and not root.Anchored and p.Aurora==-1)
-step(R.islandX,3,0)
-assert(p.Coins==checkpoint and p.Station==1 and p.Aurora==-1)
-step(R.islandX,3,15)
-assert(p.Aurora==0 and root.Position.Z==-183 and p.Coins==checkpoint)
-ch[R.candy]=tool
-step(0,3,183)
-assert(not root.Anchored)
-now+=3
-ch[R.candy]=tool
-step(0,3,183)
-now+=5
-run.Heartbeat.fire(.1)
-step(R.islandX, -9,0)
-assert(p.Aurora==0 and root.Position.Z==-183)
-print("Aurora equip, lock, transit, return, cooldown and fall OK")
-now+=3
-ch[R.candy]=tool
-step(0,3,183)
-assert(root.Anchored)
-h.Health=0
-run.Heartbeat.fire(.1)
-assert(not root.Anchored and p.Aurora==0)
+action("lobby")
+assert(p.Phase=="Lobby" and p.Earned==0 and p.Coins==checkpoint and p.Start==0 and p.Wins==1)
+takeOrder()
+start()
+step(R.boostX(1),3,R.boosts[1])
+assert(p.Boost>now and h.WalkSpeed==R.speed(level)+6)
+tick(2)
+assert(p.Boost==0 and h.WalkSpeed==R.speed(level))
+p.CharacterAdded.fire(ch)
+assert(not p.Fragile and p.Falls==1 and events.broken==2)
+action("lobby")
+takeOrder()
+start()
+-- Another run with a different pickup pattern and no falls.
+for d=12,R.count*R.length,12 do step(12,3,d) end
+assert(p.Phase=="Finished" and p.Fragile and p.Falls==0 and p.Wins==2)
+assert(p.Bonus==R.reward(R.count)+50+R.fragileBonus and p.Best<best)
+assert(events.go==4 and events.fragile==3)
+action("again")
+assert(not p.Fragile and p.Phase=="Lobby")
+players.PlayerRemoving.fire(p)
+
+-- A saved time on the short course must survive loading and saving.
+data.pilot_1={Coins=100000,Wins=5,Best=32,Speed=10,Jump=10}
+players.PlayerAdded.fire(p)
+assert(p.Speed==10 and p.Jump==10 and p.Wins==5 and p.Coins==100000 and p.Best==0)
+for _,key in {"Speed","Jump"} do
+ for i=11,R.max do action(key) assert(p[key]==i) end
+ local coins=p.Coins
+ action(key)
+ assert(p[key]==R.max and p.Coins==coins)
+end
+players.PlayerRemoving.fire(p)
+assert(data.pilot_1.Best==32 and data.pilot_1.Best1800==0)
+print("Depot, countdown, orders, purchases, boosts, combo, checkpoints, replay and profiles OK")
+
+-- Keep the side rails, but admit only dockside riders on the correct leg.
+local A=R.aurora
+local function train(world)
+ local origin=R.course(world).origin
+ now=math.ceil(now/32)*32+(world-1)*16+1
+ local board=stops[world].Board.Triggered.fire
+ board(p)
+ assert(p.Phase=="Lobby")
+ step(origin+12,3,-123)
+ assert(root.Position.Z==-R.start)
+ step(origin,3,-125)
+ assert(root.Position.Z==125)
+ stops[3-world].Board.Triggered.fire(p)
+ assert(p.Phase=="Lobby")
+ board(p)
+ assert(p.Phase=="Train" and h.Sit and root.Anchored)
+ action("start")
+ action("Jump")
+ assert(p.Phase=="Train" and h.WalkSpeed==0)
+ tick(p.Departure-now+R.travel/2)
+ assert(math.abs(root.Position.X-A.origin/2)<.01)
+ tick(R.travel/2)
+ assert(p.Phase=="Lobby" and p.World==3-world and not h.Sit and not root.Anchored)
+ assert(root.Position.X==R.course(p.World).origin and root.Position.Z==103)
+end
+data.pilot_1={Coins=50000,Speed=A.level,Jump=A.level-1,Best=32,Best1800=77}
+players.PlayerAdded.fire(p)
+now=math.ceil(now/32)*32+11
+step(0,3,-125)
+stops[1].Board.Triggered.fire(p)
+assert(events.waitTrain and p.Phase=="Lobby")
+step(0,3,-75)
+train(1)
+assert(p.Best==0)
+action("start")
+assert(p.Phase=="Lobby" and events.level==1)
+train(2)
+assert(p.Best==77)
+action("Jump")
+train(1)
+start()
+for i=1,A.count do
+ for j=1,14 do
+  local item=A.items[(i-1)*14+j]
+  step(A.origin+item.x,item.y,item.d)
+  local balance=p.Coins
+  step(A.origin+item.x,item.y,item.d)
+  assert(p.Coins==balance)
+ end
+ step(A.origin,3,i*R.length)
+ assert(p.Station==i and p.Perfect==i)
+ if i==1 then
+  step(0,3,200)
+  assert(root.Position.X==A.origin and root.Position.Z==-183 and p.Falls==1)
+ end
+end
+assert(p.Sparks==70 and p.Phase=="Finished" and p.Best>0 and p.Wins==1)
+local auroraBest=p.Best
+action("again")
+assert(p.World==2 and p.Phase=="Lobby" and p.Sparks==0)
+train(2)
+assert(p.Best==77)
+now=math.ceil(now/32)*32+1
+step(0,3,-125)
+stops[1].Board.Triggered.fire(p)
+-- Fill the other seats at the same stop. Disconnection frees a seat.
+local passengers={}
+local seats={[p.SeatX]=true}
+for i=1,#R.seats do
+ local rider={Name="Rider"..i,UserId=i+10,CharacterAdded=signal(),SetAttribute=p.SetAttribute,Character=ch}
+ players.PlayerAdded.fire(rider)
+ root.Position=stops[1].Position
+ stops[1].Board.Triggered.fire(rider)
+ if i<#R.seats then
+  assert(rider.Phase=="Train" and not seats[rider.SeatX])
+  seats[rider.SeatX]=true
+ else
+  assert(rider.Phase=="Lobby" and events.full==1)
+  players.PlayerRemoving.fire(passengers[1])
+  stops[1].Board.Triggered.fire(rider)
+  assert(rider.SeatX==passengers[1].SeatX)
+ end
+ passengers[i]=rider
+end
+for _,rider in passengers do players.PlayerRemoving.fire(rider) end
+p.CharacterAdded.fire(ch)
+assert(p.Phase=="Lobby" and not root.Anchored and not h.Sit)
+players.PlayerRemoving.fire(p)
+assert(data.pilot_1.Best==32 and data.pilot_1.Best1800==77 and data.pilot_1.BestAurora==auroraBest)
+print("Train schedule, round trips, level gate, Aurora course, reset and records OK")
+
+-- Start without station props and simulate a read taking longer than the deadline.
+workspace.FindFirstChild=function() return nil end
+luau.load(source,{environment=env})()
+local original=data.pilot_1
+db.GetAsync=function()
+ timeout()
+ return original
+end
+p.Loaded=false
+players.PlayerAdded.fire(p)
+assert(p.Loaded and p.NoSave and p.Phase=="Lobby" and p.Coins==0)
+start()
+players.PlayerRemoving.fire(p)
+assert(data.pilot_1==original)
+print("Startup without decoration and delayed profile read OK")
+
+-- Roblox cannot replicate a table in an attribute. Bad data must never
+-- leave the session "ready" while the client is waiting for Loaded.
+local malformed={Coins=3200,Best1800={seconds=67}}
+db.GetAsync=function() return malformed end
+local function strictSet(self,key,value)
+ assert(type(value)~="table","invalid attribute "..key)
+ self[key]=value
+end
+p.Loaded=false
+p.SetAttribute=strictSet
+players.PlayerAdded.fire(p)
+timeout()
+assert(p.Loaded and p.NoSave and p.Phase=="Lobby" and h.WalkSpeed>0)
+players.PlayerRemoving.fire(p)
+assert(data.pilot_1==original)
+print("Malformed profile enters temporary session without writes OK")

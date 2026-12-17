@@ -1,48 +1,102 @@
+-- Manual course regression. Never steer the character to test a route.
+local fs=require("@lune/fs")
 local R=require("./Route")
-local trials=0
-local failures=0
-for _,fps in {20,24,25,30,36,45,50,59,60,90,120,144} do
- for speed=0,10 do
-  for jump=0,10 do
-   local d,x,v,h,vy,t,boost=R.start,0,0,0,0,0,0
-   local prev=0
-   local failed=false
-   local pads={}
-   local function problem(msg)
-    if failures<5 then print(msg,speed,jump,d,x,h,fps) end
-    failures+=1
-    failed=true
-   end
-   while d<1080 and not failed do
-    local zone=math.floor(d/180)+1
-    local z=d%180
-    local dt=1/fps
-    local steer,hop=R.guide(d,x,R.speed(speed),R.jump(jump),160,boost-t)
-    if hop and h==0 then vy=math.sqrt(320*R.jump(jump)) end
-    if zone>=2 then
-     for _,loc in {60,132} do
-      if math.abs(z-loc)<1.6 and math.abs(x)<7.8 and h<zone*.8+.6 then problem("wall") break end
-     end
-     if zone>=3 and math.abs(z-96)<((zone-2)*3+2)/2 and math.abs(x)<8.7 and h<=0 then problem("gap") end
-    end
-    for j,at in R.boosts do
-     local lane=j%2==0 and 0 or (j==1 and 0 or (math.ceil(j/2)%2==0 and 6 or -6))
-     if not pads[j] and math.abs(d-at)<5 and math.abs(x-lane)<4.5 and h<2 then
-      pads[j]=true
-      boost=t+2.6
-     end
-    end
-    v=R.speed(speed)+(t<boost and 9 or 0)
-    local step=dt*v/math.sqrt(1+steer^2)
-    d+=step
-    x+=steer*step
-    h=math.max(0,h+vy*dt-80*dt*dt)
-    vy=h==0 and 0 or vy-160*dt
-    t+=dt
-   end
-   trials+=1
-  end
+assert(R.guide==nil)
+for _,script in {"Client","Flight"} do
+ local source=fs.readFile(script..".luau")
+ for _,pattern in {"AutoRun","AssistX",":Move%s*%(","%.Jump%s*=%s*true"} do
+  assert(not source:find(pattern),script.." still contains running assistance")
  end
 end
-print("Auto",trials,"failures",failures)
-assert(failures==0)
+
+for _,course in {R,R.aurora} do
+local level=course.level or 0
+assert(#course.stages==course.count and #course.names==course.count+1 and #course.missions==course.count)
+assert(#course.items==14*course.count and #course.boosts==2*course.count)
+assert(R.max>=20 and course.count==(level==0 and 10 or 5))
+local trials,gaps,hurdles,gates=0,0,0,0
+local function range(v,h,rise)
+ local vy=math.sqrt(2*R.gravity*h)
+ return v*(vy+math.sqrt(vy*vy-2*R.gravity*rise))/R.gravity
+end
+for i,stage in course.stages do
+ local base=(i-1)*R.length
+ local decks=stage.decks
+ assert(#decks>=2 and decks[1].from==0 and decks[#decks].to==R.length)
+ for _,deck in decks do
+  assert(deck.to-deck.from>=(level==0 and 16 or 15) and math.abs(deck.x)+deck.width/2<=16)
+ end
+ local section=1
+ local previous=0
+ for _,b in ipairs(stage) do
+  assert(b.at-previous>=24 and b.at<=R.length-24 and b.at%12==0)
+  previous=b.at
+  local spark=course.items[(i-1)*14+b.at/12]
+  local from=decks[section]
+  assert(spark.high==(b.lane==nil))
+  if b.gap then
+   gaps+=1
+   section+=1
+   local to=decks[section]
+   assert(math.abs(to.from-from.to-b.gap)<.001)
+   -- The line through the pickup must leave room for a two-stud avatar
+   -- on both decks. No diagonal long jump is required on the main path.
+   for _,deck in {from,to} do assert(math.abs(spark.x-deck.x)+1.9<=deck.width/2) end
+  elseif b.lane then
+   gates+=1
+   assert(spark.x==b.lane and math.abs(b.lane)<=12)
+   continue
+  else
+   hurdles+=1
+  end
+  -- Ballistic clearance for each obstacle, not a timed playthrough.
+  -- Faster couriers can release forward input in midair to land sooner.
+  for speed=level,R.max do
+   for jump=level,R.max do
+    for _,extra in {0,6} do
+     local v,h=R.speed(speed)+extra,R.jump(jump)
+     if b.gap then
+      local reach=range(v,h,decks[section].y-from.y)
+      -- Include a stud at each edge, even for an unupgraded courier.
+      assert(reach>=b.gap+2,"gap "..b.gap.." in stage "..i)
+      if level>0 then assert(b.gap>range(R.speed(0),R.jump(0),0)) end
+     else
+      -- Half-depth of the load, avatar radius and half a frame at 20 fps.
+      local dt=2/v+.025
+      local low=b.height-(b.period and level>0 and 2.1 or 0)
+      assert(h-.5*R.gravity*dt*dt>low)
+     end
+     trials+=1
+    end
+   end
+  end
+ end
+ if stage.express then
+  local lane=stage.express
+  local first=lane.from-decks[1].to
+  local last=decks[#decks].from-lane.to
+  assert(math.min(first,last)>range(R.speed(0)+6,R.jump(0),0))
+  assert(range(R.speed(R.max),R.jump(R.max),lane.y)>=math.max(first,last)+2)
+ end
+ for j=1,14 do
+  local spark=course.items[(i-1)*14+j]
+  assert(spark.d==base+j*12 and spark.value>0)
+  if spark.high then continue end
+  local safe=false
+  for _,deck in decks do
+   if spark.d>=base+deck.from and spark.d<=base+deck.to then
+    safe=math.abs(spark.x-deck.x)+1<=deck.width/2 and spark.y==deck.y+2.5
+   end
+  end
+  assert(safe,"spark outside the lane in stage "..i)
+ end
+ for j=2*i-1,2*i do
+  local deck=if j%2==1 then decks[1] else decks[#decks]
+  local at=course.boosts[j]-base
+  assert(at-5>=deck.from and at+5<=deck.to and deck.y==0 and math.abs(course.boostX(j))+4<=deck.width/2)
+ end
+end
+if level==0 then assert(gaps>=30 and gates>=4 and hurdles>=4)
+else assert(gaps==17 and gates==1 and hurdles==2) end
+print("Manual course:",gaps,"gaps,",hurdles,"hurdles,",gates,"gates,",trials,"clearance checks")
+end

@@ -1,12 +1,33 @@
 -- Decoration is generated in Studio coordinates relative to the deck.
 -- The local d axis points towards the lighthouse, along world -Z.
-local r=require("@lune/roblox")
-local A,pi=r.CFrame.Angles,math.pi
+return function(g,depot)
+local R=g.R
+local part,orb,pillar,disk,neon,wings,new,parent=g.part,g.orb,g.pillar,g.disk,g.neon,g.wings,g.new,g.parent
+local finish=R.count*R.length
+local A,pi=g.A,math.pi
 local sides={-1,1}
 local ink,white,steel,mint,gold="1D295B","FFFEF8","4B59A3","3FFFD3","FFB32A"
 local red,lemon,blue,teal,pink="FF5061","FFDE55","417DF8","04B7AC","FF82AD"
 local palette={red,"FF9743",lemon,"4AE49F","51D5FF","A778FF"}
-return function(part,orb,pillar,disk,neon,wings,new,parent)
+local motion=depot and new("Folder",parent,"Движение")
+-- Keep each moving prop as a single model. The first primitive is its pivot.
+local current
+local function group(make)
+ return function(...)
+  local obj=make(...)
+  if current then
+   obj.Parent=current
+   if not current.PrimaryPart then current.PrimaryPart=obj end
+  end
+  return obj
+ end
+end
+part,orb,disk,neon=group(part),group(orb),group(disk),group(neon)
+local function animate(name,draw,...)
+ current=new("Model",motion,name)
+ draw(...)
+ current=nil
+end
 local function ball(x,y,d,b,c)
  return orb(x,y,d,b,b,b,c)
 end
@@ -31,23 +52,6 @@ local function rainbow(d,radius,y)
  end
  for _,k in sides do cloud(k*(radius-6),y,d,1.43) end
 end
-math.randomseed(7367)
--- A quiet blue horizon behind a bank of distinct, fluffy silhouettes.
-for i=-1,6 do
- local d=i*180+90
- orb(0,-62,d,520,35,362,"A4CAFC").CastShadow=false
- for _,k in sides do
-  for j=1,3 do
-   local dd=d+j*64-128
-   cloud(k*math.random(139,192),math.random(-20,17),dd,math.random(21,34)*.1)
-   cloud(k*math.random(48,76),math.random(-49,-39),dd+23,2.4)
-  end
- end
-end
-cloud(0,-16,1225,5)
-rainbow(142,54,-7)
-rainbow(1195,106,-3)
-
 -- Smiling postal mascots on airships, fruit and milled wooden parcels.
 local function face(x,y,d,s)
  for _,k in sides do
@@ -141,20 +145,13 @@ local function garden(x,y,d,s,style)
   ball(x+k*9.42*s,y+.6*s,d-5*s,2.74*s,top)
  end
 end
--- First view from the departure platform.
-garden(-42,-3,58,1.39,1)
-garden(40,-5.5,39,1.2,1)
-garden(64,2,108,1.32,1)
-garden(-66,1,145,1.05,1)
-parcel(-34,6.1,56,1.41,red,true)
-flower(36,-5.5,31,2.42,white)
-flower(42,-5.5,31,1.51,pink)
-flower(56,2,98,2.62,white)
-flower(-60,1,138,1.97,lemon)
-blimp(39,23,99,1.02,red)
-balloon(-57,29,116,1.02,blue)
-balloon(94,36,174,1.23,pink)
-
+-- Only pivots animated by Flight, the counter and the solid piers are
+-- serialized. The rest of the islands have no effect on a run.
+if depot then
+ depot(part,orb,pillar,disk,neon,wings,new,parent,motion,parcel,tree)
+ for _,d in {0,finish+16} do
+  for _,k in sides do part("Причал",k*25,-2,d,18,4,65,white,true) end
+ end
 -- Wind farm. Each rotor pivots independently about the centre of its hub.
 local rotors=new("Folder",parent,"Винты")
 local function turbine(x,y,d,s,angle,c)
@@ -184,7 +181,67 @@ turbine(-49,-6,232,1.28,.6,blue)
 turbine(46,-8.5,261,1.44,.14,red)
 turbine(-66,-5,311,1.72,.88,gold)
 turbine(36,-6,336,.96,-.41,blue)
-parcel(-30,7.5,279,1.24,teal,true)
+-- Star port. The moons share the planet's pivot, outside its tilted ring.
+local function planet(x,y,d,s,c,rim)
+ ball(x,y,d,18*s,c)
+ orb(x,y-1*s,d,18.3*s,7.2*s,18.3*s,rim)
+ local tilt=.36
+ for j=1,20 do
+  local a=j*pi/10
+  local u=14*s*math.cos(a)
+  part("Кольцо планеты",x+u*math.cos(tilt),y+u*math.sin(tilt),d+14*s*math.sin(a),
+   3.2*s,.64*s,4.87*s,j%5==1 and rim or white,false,A(0,0,tilt)*A(0,a,0))
+ end
+ ball(x+16*s,y+8*s,d+4*s,4.5*s,lemon)
+ ball(x-11*s,y-9*s,d-5*s,2.7*s,white)
+end
+
+animate("Почта",blimp,-63,28,-9,1.12,blue)
+animate("Почта",parcel,54,14,-24,1.55,red,true)
+animate("Почта",parcel,-34,6.1,56,1.41,red,true)
+animate("Почта",blimp,39,23,99,1.02,red)
+animate("Почта",parcel,-30,7.5,279,1.24,teal,true)
+animate("Почта",blimp,-84,33,507,1.17,teal)
+animate("Почта",parcel,30,8,493,1.33,blue,true)
+animate("Почта",parcel,-34,10,676,1.46,"A441E6",true)
+animate("Почта",blimp,81,34,849,1.2,blue)
+animate("Орбита",planet,57,14,1294,1.46,"B369ED","F8A9FF")
+animate("Орбита",planet,-54,9,1342,1.56,blue,"3CF7FF")
+animate("Орбита",planet,69,26,1410,2.1,red,"FFCD5F")
+animate("Почта",blimp,-71,24,1423,1.15,"7339D8")
+animate("Почта",blimp,-86,36,finish+48,1.36,"FF783F")
+ return
+end
+math.randomseed(7367)
+-- A quiet blue horizon behind a bank of distinct, fluffy silhouettes.
+for i=-1,R.count do
+ local d=(i+.5)*R.length
+ orb(0,-62,d,520,35,362,"A4CAFC").CastShadow=false
+ for _,k in sides do
+  for j=1,3 do
+   local dd=d+j*64-128
+   cloud(k*math.random(139,192),math.random(-20,17),dd,math.random(21,34)*.1)
+   cloud(k*math.random(48,76),math.random(-49,-39),dd+23,2.4)
+  end
+ end
+end
+cloud(0,-16,finish+145,5)
+rainbow(142,54,-7)
+rainbow(finish+115,106,-3)
+
+cloud(0,-15,-187,3.8)
+-- First view from the departure platform.
+garden(-42,-3,58,1.39,1)
+garden(40,-5.5,39,1.2,1)
+garden(64,2,108,1.32,1)
+garden(-66,1,145,1.05,1)
+flower(36,-5.5,31,2.42,white)
+flower(42,-5.5,31,1.51,pink)
+flower(56,2,98,2.62,white)
+flower(-60,1,138,1.97,lemon)
+balloon(-57,29,116,1.02,blue)
+balloon(94,36,174,1.23,pink)
+
 balloon(89,38,302,1.22,gold)
 
 -- Peach orchard.
@@ -202,9 +259,7 @@ garden(60,4,522,1.21,3)
 peach(-48,3.85,405,1.49)
 peach(46,4,445,1)
 peach(-54,2.55,494,1.24)
-blimp(-84,33,507,1.17,teal)
 balloon(68,31,426,.94,red)
-parcel(30,8,493,1.33,blue,true)
 
 -- Giant blossoms and bowed flower stems in the lilac gardens.
 for j=0,4 do
@@ -215,7 +270,6 @@ for j=0,4 do
 end
 balloon(-48,35,632,1.12,pink)
 balloon(72,40,698,1.42,"855DFF")
-parcel(-34,10,676,1.46,"A441E6",true)
 
 -- Polar arc. Faceted ice spires, snowy firs and little penguins.
 local function penguin(x,y,d,s)
@@ -245,23 +299,73 @@ for j=0,3 do
  penguin(x-2*s,y,d-6*s,1.2*s)
  penguin(x+4*s,y,d-7*s,.65*s)
 end
-blimp(81,34,849,1.2,blue)
 balloon(-61,29,899,1.13,teal)
+
+-- Sunlit bay. Striped parasols on sandbanks beside the express line.
+local function beach(x,y,d,s,color)
+ island(x,y,d,s,"FFDB90","28D5D5")
+ pillar(x,y+5*s,d,.29*s,10*s,ink)
+ for j=1,10 do
+  local a=j*pi/5
+  orb(x+4*math.cos(a)*s,y+9.4*s,d+4*math.sin(a)*s,6.35*s,2.38*s,6.35*s,j%2==0 and color or white)
+ end
+ orb(x,y+10*s,d,7*s,3*s,7*s,color)
+ ball(x,y+11.41*s,d,1.42*s,lemon)
+ for _,k in sides do
+  part("Шезлонг",x+k*4*s,y+.65*s,d-5*s,4*s,.83*s,7*s,white)
+  part("Спинка",x+k*4*s,y+2.35*s,d-1.6*s,4*s,5*s,.83*s,color,false,A(-.48,0,0))
+ end
+ ball(x-7*s,y+2*s,d-7*s,4*s,red)
+end
+for j=0,3 do
+ local k=j%2==0 and 1 or -1
+ beach(k*(43+j),-5+j,932+37*j,1.17+.12*j,k==1 and red or teal)
+end
+balloon(62,33,1022,1.34,gold)
+
+-- Storm front. Keep the flashes well off the course so they cannot
+-- be mistaken for the lightning-shaped takeoff markers.
+for j=0,4 do
+ local k=j%2==0 and -1 or 1
+ local x,y,d=k*(52+j*3),24+j%3*5,1104+j*31
+ for i=-2,2 do
+  local b=24-5*math.abs(i)
+  ball(x+i*9,y,d+i*2,b,i%2==0 and "595CB2" or "818AE1")
+ end
+ for i=-2,2 do
+  if i~=0 then
+   neon(x+i*8,y-14,d,.54,9,.54,"92CFFF",A(0,0,-.17))
+  end
+ end
+ neon(x-1,y-11,d-11,4,13,3,lemon,A(0,0,-.52))
+ neon(x,y-16,d-11,11,3.8,3,lemon)
+ neon(x+1,y-21,d-11,4,13,3,lemon,A(0,0,-.52))
+end
+
+-- Dawn. Sunburst medallions echo the smaller jump rings.
+for j=0,3 do
+ local x,d,y=(j%2==0 and -1 or 1)*(48+j*4),1467+j*38,4+4*j
+ disk(x,y,d,11,2,"FF8656")
+ disk(x,y,d-1,9.3,.86,lemon)
+ for i=1,12 do
+  local a=i*pi/6
+  neon(x-math.sin(a)*15,y+math.cos(a)*15,d,2,6,2,gold,A(0,0,a))
+ end
+ cloud(x,y-12,d-3,1.01)
+end
 
 -- Final approach to the post lighthouse.
 for j=0,3 do
- local x,d,s=(j%2==0 and 1 or -1)*(j%3*9+41),938+33*j,1.15+j%2*.17
+ local x,d,s=(j%2==0 and 1 or -1)*(j%3*9+41),finish-142+33*j,1.15+j%2*.17
  garden(x,-4,d,s,6)
  parcel(x,.2,d-7,1.32,j%2==0 and red or blue,false)
 end
-balloon(-45,29,1000,1.22,gold)
-balloon(59,31,1043,1.08,red)
-blimp(-86,36,1128,1.36,"FF783F")
-for _,d in {0,1080} do
+balloon(-45,29,finish-80,1.22,gold)
+balloon(59,31,finish-37,1.08,red)
+for _,d in {0,finish+16} do
  for _,k in sides do
   local x=k*25
   local c=if k==1 then red else blue
-  part("Причал",x,-2,d,18,4,65,white,true)
   part("Карниз",x,-2.61,d,18.3,1.85,65.6,c)
   part("Газон",k*29,.08,d,9,.16,64,"95E855")
   for _,j in sides do
@@ -272,27 +376,28 @@ for _,d in {0,1080} do
   parcel(k*23,1.85,d-11,.61,gold,false)
  end
 end
+local beacon=finish+38
 for j=0,6 do
- pillar(0,4+j*8,1118,14-j,8,j%2==0 and white or red)
+ pillar(0,4+j*8,beacon,14-j,8,j%2==0 and white or red)
  if j%2==1 then
-  disk(0,4+j*8,1118-14+j,2.72,.88,ink)
-  disk(0,4+j*8,1117.55-14+j,2.04,.62,mint)
+  disk(0,4+j*8,beacon-14+j,2.72,.88,ink)
+  disk(0,4+j*8,beacon-.45-14+j,2.04,.62,mint)
  end
 end
-pillar(0,1,1118,16,2,ink)
-part("Дверь",0,5.6,1104,8.5,11,1.24,ink)
-disk(0,10.4,1104,4.25,1.24,ink)
-wings(0,11,1102.4,.82)
-pillar(0,55,1118,11.34,3,ink)
-pillar(0,57,1118,10.6,1.25,gold)
+pillar(0,1,beacon,16,2,ink)
+part("Дверь",0,5.6,beacon-14,8.5,11,1.24,ink)
+disk(0,10.4,beacon-14,4.25,1.24,ink)
+wings(0,11,beacon-15.6,.82)
+pillar(0,55,beacon,11.34,3,ink)
+pillar(0,57,beacon,10.6,1.25,gold)
 for j=1,8 do
  local a=j*pi/4
- pillar(8*math.cos(a),63,1118+8*math.sin(a),.77,12,ink)
+ pillar(8*math.cos(a),63,beacon+8*math.sin(a),.77,12,ink)
 end
-neon(0,63,1118,8,12,8,lemon,A(0,.74,0))
-pillar(0,69,1118,10.64,1.8,ink)
-pillar(0,70.67,1118,9.3,2,red)
-orb(0,71,1118,17,9.62,17,red)
-ball(0,77,1118,4.83,lemon)
-neon(0,132,1118,1.88,110,1.88,lemon)
+neon(0,63,beacon,8,12,8,lemon,A(0,.74,0))
+pillar(0,69,beacon,10.64,1.8,ink)
+pillar(0,70.67,beacon,9.3,2,red)
+orb(0,71,beacon,17,9.62,17,red)
+ball(0,77,beacon,4.83,lemon)
+neon(0,132,beacon,1.88,110,1.88,lemon)
 end

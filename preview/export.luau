@@ -1,6 +1,25 @@
 local r,fs,process,serde=require("@lune/roblox"),require("@lune/fs"),require("@lune/process"),require("@lune/serde")
 local game=r.deserializePlace(fs.readFile(process.args[1] or "../SkyExpress.rbxl"))
 local w=game:GetService("Workspace")
+-- Rebuild the local scene for the offline viewer from the embedded modules.
+local luau=require("@lune/luau")
+local client=game:GetService("StarterGui").ExpressHUD:FindFirstChild("Landscape")
+if client then
+ local R=luau.load(game:GetService("ReplicatedStorage").Route.Source)()
+ local geometry=luau.load(client.Geometry.Source)()
+ local function new(kind,parent,name,props)
+  local o=r.Instance.new(kind)
+  o.Name=name
+  for k,v in props do o[k]=v end
+  o.Parent=parent
+  return o
+ end
+ for i,course in {R,R.aurora} do
+  local g=geometry(r,R,course,w,new)
+  g.details()
+  luau.load((i==1 and client.scenery or client.aurora).Source)()(g)
+ end
+end
 local data={parts={},signs={},sphereMeshes=0}
 local function rgb(c) return {c.R*255,c.G*255,c.B*255} end
 for _,o in w:GetDescendants() do
