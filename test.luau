@@ -40,20 +40,21 @@ services.TweenService={Create=function(_,_,info,goal)
  assert(math.abs(goal.CFrame.Position.Y+2.1)<.01)
  return {Play=function() cycles+=1 end}
 end}
-local board={Place1={},Place2={},Place3={}}
-local map={WaitForChild=function(_,name)
- if name=="Рекорды" then return {WaitForChild=function(_,k) assert(k=="Display") return board end} end
+local board={FindFirstChild=function(self,k) return self[k] end,Place1={},Place2={},Place3={}}
+local map={FindFirstChild=function(_,name)
+ if name=="Рекорды" then return {FindFirstChild=function(_,k) assert(k=="Display") return board end} end
  if name=="Подъёмники" then return lifts end
  assert(name=="Заказ")
  return counter
 end}
-local workspace={GetServerTimeNow=function()return now end,WaitForChild=function(_,name)
+local workspace={GetServerTimeNow=function()return now end,FindFirstChild=function(_,name)
  assert(name=="Небесный экспресс")
  return map
 end}
 local game={GetService=function(_,k)return services[k]end,BindToClose=function()end}
 local mt={__newindex=function(t,k,v)rawset(t,k,v) if k=="Parent" then v[t.Name]=t end end}
-local t={spawn=function(fn,...) if select("#",...)>0 then fn(...) end end,wait=function()return false end}
+local timeout
+local t={delay=function(seconds,callback) assert(seconds==10) timeout=callback end,spawn=function(fn,...) if select("#",...)>0 then fn(...) end end,wait=function()return false end}
 local source=fs.readFile("Server.luau")
 local function tweenInfo(duration,_,_,repeatCount,reverse)
  return {duration=duration,repeatCount=repeatCount,reverse=reverse}
@@ -224,3 +225,19 @@ end
 players.PlayerRemoving.fire(p)
 assert(data.pilot_1.Best==32 and data.pilot_1.Best1800==0)
 print("Depot, countdown, orders, purchases, boosts, combo, checkpoints, replay and profiles OK")
+
+-- Start without station props and simulate a read taking longer than the deadline.
+workspace.FindFirstChild=function() return nil end
+luau.load(source,{environment=env})()
+local original=data.pilot_1
+db.GetAsync=function()
+ timeout()
+ return original
+end
+p.Loaded=false
+players.PlayerAdded.fire(p)
+assert(p.Loaded and p.NoSave and p.Phase=="Lobby" and p.Coins==0)
+start()
+players.PlayerRemoving.fire(p)
+assert(data.pilot_1==original)
+print("Startup without decoration and delayed profile read OK")

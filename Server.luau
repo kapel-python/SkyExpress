@@ -4,9 +4,12 @@ local Run=game:GetService("RunService")
 local R=require(Rep:WaitForChild("Route"))
 local event=Rep:WaitForChild("Courier")
 local sessions={}
-local map=workspace:WaitForChild("Небесный экспресс")
-local board=map:WaitForChild("Рекорды"):WaitForChild("Display")
+-- Decorative displays and optional jobs must never gate player admission.
+local map=workspace:FindFirstChild("Небесный экспресс")
+local sign=map and map:FindFirstChild("Рекорды")
+local board=sign and sign:FindFirstChild("Display")
 local function showRecords()
+ if not board then return end
  local runners={}
  for p,s in sessions do
   if s.ready and s.Best>0 then table.insert(runners,{name=p.Name,time=s.Best}) end
@@ -24,7 +27,8 @@ local function showRecords()
   elseif i==1 then
    text="Кто первым зажжёт маяк?"
   end
-  board["Place"..i].Text=text
+  local row=board:FindFirstChild("Place"..i)
+  if row then row.Text=text end
  end
 end
 local launch=-12
@@ -165,28 +169,35 @@ local function join(p)
  end
  p.CharacterAdded:Connect(spawn)
  if p.Character then task.spawn(spawn,p.Character) end
- local ok,data
+ local function finish(ok,data)
+  if sessions[p]~=s or s.ready then return end
+  if ok and type(data)=="table" then
+   s.Coins=data.Coins or 0
+   s.Wins=data.Wins or 0
+   s.Speed=math.clamp(data.Speed or 0,0,R.max)
+   s.Jump=math.clamp(data.Jump or 0,0,R.max)
+   s.legacyBest=data.Best or 0
+   s.Best=data.Best1800 or 0
+  end
+  s.persist=ok
+  p:SetAttribute("NoSave",not ok)
+  s.ready=true
+  update(p,s)
+  move(p,s)
+  p:SetAttribute("Loaded",true)
+  showRecords()
+ end
+ -- Ignore late responses. A temporary session must never overwrite a profile.
+ task.delay(10,function() finish(false,nil) end)
  for attempt=1,3 do
-  ok,data=pcall(function() return db:GetAsync("pilot_"..p.UserId) end)
-  if ok or not db or Run:IsStudio() then break end
+  local ok,data=pcall(function() return db:GetAsync("pilot_"..p.UserId) end)
+  if sessions[p]~=s or s.ready then return end
+  if ok or not db or Run:IsStudio() or attempt==3 then
+   finish(ok,data)
+   return
+  end
   task.wait(attempt*.45)
  end
- if sessions[p]~=s then return end
- if ok and type(data)=="table" then
-  s.Coins=data.Coins or 0
-  s.Wins=data.Wins or 0
-  s.Speed=math.clamp(data.Speed or 0,0,R.max)
-  s.Jump=math.clamp(data.Jump or 0,0,R.max)
-  s.legacyBest=data.Best or 0
-  s.Best=data.Best1800 or 0
- end
- s.persist=ok
- p:SetAttribute("NoSave",not ok)
- s.ready=true
- showRecords()
- update(p,s)
- move(p,s)
- p:SetAttribute("Loaded",true)
 end
 Players.PlayerAdded:Connect(join)
 for _,p in Players:GetPlayers() do task.spawn(join,p) end
@@ -208,35 +219,6 @@ task.spawn(function()
   for p,s in sessions do if s.ready and not s.saving then task.spawn(save,p,s) end end
  end
 end)
--- This optional order can only be collected at the counter in the depot.
-local counter=map:WaitForChild("Заказ")
-local order=Instance.new("ProximityPrompt")
-order.Name="Fragile"
-order.ObjectText="Без падений  +"..R.fragileBonus
-order.ActionText="Взять хрупкий груз"
-order.KeyboardKeyCode=Enum.KeyCode.F
-order.MaxActivationDistance=9
-order.RequiresLineOfSight=false
-order.HoldDuration=.35
-order.Triggered:Connect(function(p)
- local s=sessions[p]
- if not s or not s.ready or s.Phase~="Lobby" or s.Fragile then return end
- local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
- if not root or (root.Position-counter.Position).Magnitude>order.MaxActivationDistance+1 then return end
- s.Fragile=true
- update(p,s)
- send(p,"fragile")
-end)
-order.Parent=counter
-
--- Only two anchored parts move on the server. All couriers see the same
--- obstacle and its painted face moves with the collision box.
-local tween=game:GetService("TweenService")
-for _,block in map:WaitForChild("Подъёмники"):GetChildren() do
- local cycle=TweenInfo.new(block:GetAttribute("Period")/2,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true)
- tween:Create(block,cycle,{CFrame=block.CFrame*CFrame.new(0,-2.1,0)}):Play()
-end
-
 event.OnServerEvent:Connect(function(p,action)
  local s=sessions[p]
  if not s or not s.ready or os.clock()<(s.next or 0) then return end
@@ -375,3 +357,35 @@ Run.Heartbeat:Connect(function(dt)
  for p,s in sessions do if s.ready then tickPlayer(p,s,now,elapsed) end end
  elapsed=0
 end)
+
+-- This optional order can only be collected at the counter in the depot.
+local counter=map and map:FindFirstChild("Заказ")
+if counter then
+ local order=Instance.new("ProximityPrompt")
+ order.Name="Fragile"
+ order.ObjectText="Без падений  +"..R.fragileBonus
+ order.ActionText="Взять хрупкий груз"
+ order.KeyboardKeyCode=Enum.KeyCode.F
+ order.MaxActivationDistance=9
+ order.RequiresLineOfSight=false
+ order.HoldDuration=.35
+ order.Triggered:Connect(function(p)
+  local s=sessions[p]
+  if not s or not s.ready or s.Phase~="Lobby" or s.Fragile then return end
+  local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+  if not root or (root.Position-counter.Position).Magnitude>order.MaxActivationDistance+1 then return end
+  s.Fragile=true
+  update(p,s)
+  send(p,"fragile")
+ end)
+ order.Parent=counter
+end
+
+-- Only two anchored parts move on the server. All couriers see the same
+-- obstacle and its painted face moves with the collision box.
+local tween=game:GetService("TweenService")
+local lifts=map and map:FindFirstChild("Подъёмники")
+for _,block in (lifts and lifts:GetChildren() or {}) do
+ local cycle=TweenInfo.new(block:GetAttribute("Period")/2,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true)
+ tween:Create(block,cycle,{CFrame=block.CFrame*CFrame.new(0,-2.1,0)}):Play()
+end
