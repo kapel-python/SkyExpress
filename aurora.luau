@@ -1,10 +1,9 @@
 -- A polar observatory above a sea of ice. All coordinates are local to Aurora.
-local r=require("@lune/roblox")
-local R=require("./Route")
-local A,pi=r.CFrame.Angles,math.pi
+return function(g,core)
+local R,A,pi=g.R,g.A,math.pi
+local part,orb,pillar,disk,neon,wings,sign=g.part,g.orb,g.pillar,g.disk,g.neon,g.wings,g.sign
 local sides={-1,1}
 local ink,white,ice,mint,pink,gold="201C53","F3FAFF","71CEFF","58FFD9","FF92D6","FFCE56"
-return function(part,orb,pillar,disk,neon,wings,sign)
  local function star(x,y,d,s,c)
   for j=0,3 do
    neon(x,y,d,.42*s,(j%2==0 and 5 or 3)*s,.42*s,c,A(0,0,j*pi/4))
@@ -43,6 +42,7 @@ return function(part,orb,pillar,disk,neon,wings,sign)
    disk(x+k*3.35*s,y+6*s,d-(9-.65*k*k)*s,1.22*s,.6*s,gold)
   end
  end
+ if core then
  -- Separate cloud banks intersect the railway between the two stations.
  for j=1,9 do
   for k=-2,2 do
@@ -78,6 +78,8 @@ return function(part,orb,pillar,disk,neon,wings,sign)
  end
  pillar(0,.15,-75,3.8,.18,ink)
  pillar(0,.26,-75,2,.14,gold)
+  return
+ end
  for i,c in R.aurora.colors do
   local base=(i-1)*R.length
   orb(0,-62,base+70,520,48,310,"8EABED").CastShadow=false

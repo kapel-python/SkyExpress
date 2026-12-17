@@ -3,8 +3,9 @@ local fs=require("@lune/fs")
 local game=r.deserializePlace(fs.readFile("SkyExpress.rbxl"))
 local w=game:GetService("Workspace")
 local R=require("./Route")
-assert(w.Gravity==R.gravity and w.StreamingEnabled)
-assert(w.StreamingMinRadius==128 and w.StreamingTargetRadius==384)
+assert(w.Gravity==R.gravity and not w.StreamingEnabled)
+-- Stay below the known-good v26 join footprint even with both courses.
+assert(#game:GetDescendants()<=4280, "Too many instances in the join snapshot")
 
 -- Eleven regular sparks per section plus station pay suffice for at least
 -- one upgrade per section, alternating speed and jump. Neither is required.
@@ -16,7 +17,8 @@ for i=1,R.count do
  assert(coins>=0)
 end
 
-local sources={Route="Route",Dispatch="Server",Cockpit="Client",Flight="Flight"}
+local sources={Route="Route",Dispatch="Server",Cockpit="Client",Flight="Flight",
+ Landscape="Landscape",Geometry="Geometry",scenery="scenery",aurora="aurora"}
 local scripts,spawn,rotors,practice=0,0,0,0
 local props={}
 local solids,boosts,lifts={},{{},{}},{{},{}}
@@ -38,7 +40,7 @@ for _,o in game:GetDescendants() do
   if o.Name=="Разгон" then boosts[world][-o.CFrame.Position.Z]=o.CFrame.Position.X end
   if o.Parent.Name=="Подъёмники" then
    assert(o.CanCollide and o.Name=="Груз")
-   lifts[world][-o.CFrame.Position.Z]=o:GetAttribute("Period")
+   lifts[world][-o.CFrame.Position.Z]=assert(R.liftPeriod(o.CFrame.Position))
   end
   if o.CanCollide then table.insert(solids,o) end
  end
@@ -50,21 +52,14 @@ for _,o in game:GetDescendants() do
   props[o.Name]=(props[o.Name] or 0)+1
  end
 end
-assert(scripts==4 and spawn==1 and rotors==4 and practice==7)
+assert(scripts==8 and spawn==1 and rotors==4 and practice==7)
 assert(props["Орбита"]==3 and props["Часы"]==1 and props["Почта"]>0)
 local map=w["Небесный экспресс"]
-assert(map.ModelStreamingMode==r.Enum.ModelStreamingMode.Persistent)
-local background=w["Дальний план"]
-local count=0
-for _,o in background:GetChildren() do
- assert(o:IsA("BasePart") and not o.CanCollide and (o.CFrame.Position.Z < -60 or o.Name=="Облачный вал"))
- count+=1
-end
-assert(count>4000)
+assert(map:IsA("Folder") and not w:FindFirstChild("Дальний план"))
 for _,o in solids do assert(o:IsDescendantOf(map)) end
 for _,name in {"Винты","Движение","Подъёмники","Отправление"} do assert(map:FindFirstChild(name)) end
 assert(game:GetService("ReplicatedStorage").Courier:IsA("RemoteEvent"))
-print("Streamable scenery parts:",count)
+
 assert(props["Экспресс"]==1 and map["Расписание"].Display.Departure)
 for i=1,3 do assert(map["Рекорды"].Display["Place"..i]) end
 assert(map["Вокзал"].CanCollide and map["Заказ"].Parent==map)

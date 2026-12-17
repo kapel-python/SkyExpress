@@ -27,10 +27,12 @@ local stops={{Position=V(0,62.6,125)},{Position=V(R.aurora.origin,62.6,125)}}
 local cycles=0
 local lifts={GetChildren=function()
  local blocks={}
- for _,stage in R.stages do
-  for _,b in ipairs(stage) do
-   if b.period then
-    table.insert(blocks,{CFrame=r.CFrame.new(),GetAttribute=function(_,key) assert(key=="Period") return b.period end})
+ for _,course in {R,R.aurora} do
+  for i,stage in course.stages do
+   for _,b in ipairs(stage) do
+    if b.period then
+     table.insert(blocks,{CFrame=r.CFrame.new(course.origin,0,-((i-1)*R.length+b.at))})
+    end
    end
   end
  end
@@ -66,7 +68,7 @@ local env={TweenInfo={new=tweenInfo},game=game,workspace=workspace,require=funct
  task=t,Instance={new=function()return setmetatable({Triggered=signal()},mt)end},Vector3=r.Vector3,
  CFrame=r.CFrame,Enum=r.Enum,os={clock=function()return now end}}
 luau.load(source,{environment=env})()
-assert(cycles==2)
+assert(cycles==4)
 local h={Health=100}
 local root={}
 local ch={HumanoidRootPart=root,FindFirstChild=function()return root end,FindFirstChildOfClass=function()return h end,
@@ -335,3 +337,20 @@ start()
 players.PlayerRemoving.fire(p)
 assert(data.pilot_1==original)
 print("Startup without decoration and delayed profile read OK")
+
+-- Roblox cannot replicate a table in an attribute. Bad data must never
+-- leave the session "ready" while the client is waiting for Loaded.
+local malformed={Coins=3200,Best1800={seconds=67}}
+db.GetAsync=function() return malformed end
+local function strictSet(self,key,value)
+ assert(type(value)~="table","invalid attribute "..key)
+ self[key]=value
+end
+p.Loaded=false
+p.SetAttribute=strictSet
+players.PlayerAdded.fire(p)
+timeout()
+assert(p.Loaded and p.NoSave and p.Phase=="Lobby" and h.WalkSpeed>0)
+players.PlayerRemoving.fire(p)
+assert(data.pilot_1==original)
+print("Malformed profile enters temporary session without writes OK")

@@ -56,6 +56,18 @@ R.aurora={
 function R.course(world) return world==2 and R.aurora or R end
 function R.qualified(speed,jumpLevel) return math.min(speed,jumpLevel)>=R.aurora.level end
 
+-- Look up a moving barrier by its original position. All cycle lengths
+-- live in the route, so the place needs no custom attribute on every Part.
+function R.liftPeriod(position)
+ local course=if position.X>R.aurora.origin/2 then R.aurora else R
+ local d=-position.Z
+ local index=math.floor(d/R.length)
+ for _,obstacle in ipairs(course.stages[index+1] or {}) do
+  if obstacle.at==d-index*R.length then return obstacle.period end
+ end
+ return nil
+end
+
 -- One shuttle, two stops. Times are absolute so late joiners and both
 -- platforms agree on the location even when a client skips frames.
 R.dwell,R.travel=10,6

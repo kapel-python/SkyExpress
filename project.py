@@ -60,7 +60,7 @@ def install_lune():
 def build():
     binary = install_lune()
     env = {k: v for k, v in os.environ.items() if k not in FIELDS}
-    for script in ("build", "verify", "test", "pilotTest", "flightTest", "hudTest"):
+    for script in ("build", "verify", "test", "pilotTest", "flightTest", "hudTest", "landscapeTest"):
         subprocess.run([str(binary), "run", script + ".luau"], cwd=ROOT, env=env, check=True)
     data = PLACE.read_bytes()
     if not data.startswith(b"<roblox!"):

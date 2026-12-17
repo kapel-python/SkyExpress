@@ -163,6 +163,20 @@ local function save(p,s)
  s.saving=false
  pending-=1
 end
+-- Check the whole record before mutating session state. SetAttribute
+-- rejects tables, and a partial load must not be written back on leave.
+local function validProfile(data)
+ if data==nil then return true end
+ if type(data)~="table" then return false end
+ for _,key in {"Coins","Wins","Speed","Jump","Best","Best1800","BestAurora"} do
+  local value=data[key]
+  if value~=nil then
+   if type(value)~="number" or not (value>=0 and value<math.huge) then return false end
+   if (key=="Speed" or key=="Jump") and value%1~=0 then return false end
+  end
+ end
+ return true
+end
 local function join(p)
  if sessions[p] then return end
  local s={World=1,Best1800=0,BestAurora=0,Coins=0,Speed=0,Jump=0,Wins=0,Best=0,legacyBest=0,last=R.start,joined=DateTime.now().UnixTimestampMillis,id=game:GetService("HttpService"):GenerateGUID(false)}
@@ -191,7 +205,8 @@ local function join(p)
  if p.Character then task.spawn(spawn,p.Character) end
  local function finish(ok,data)
   if sessions[p]~=s or s.ready then return end
-  if ok and type(data)=="table" then
+  ok=ok and validProfile(data)
+  if ok and data then
    s.Coins=data.Coins or 0
    s.Wins=data.Wins or 0
    s.Speed=math.clamp(data.Speed or 0,0,R.max)
@@ -458,6 +473,8 @@ end
 local tween=game:GetService("TweenService")
 local lifts=map and map:FindFirstChild("Подъёмники")
 for _,block in (lifts and lifts:GetChildren() or {}) do
- local cycle=TweenInfo.new(block:GetAttribute("Period")/2,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true)
+ local period=R.liftPeriod(block.CFrame.Position)
+ if not period then continue end
+ local cycle=TweenInfo.new(period/2,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true)
  tween:Create(block,cycle,{CFrame=block.CFrame*CFrame.new(0,-2.1,0)}):Play()
 end
