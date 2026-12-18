@@ -16,8 +16,10 @@ local level=course.base
 assert(R.course(world)==course and level==4*(world-1) and course.origin==1080*(world-1))
 assert(R.unlocked(world-1)==world)
 for n=1,R.max do
- assert(R.speed(n,world)>R.speed(n-1,world) and R.jump(n,world)>R.jump(n-1,world))
+ assert(R.speed(n,world)-R.speed(n-1,world)==4)
+ assert(math.abs(R.jump(n,world)-R.jump(n-1,world)-.6)<.001)
 end
+assert(course.length>180 and R.speed(R.max,world)>=100)
 local maxGap=0
 assert(#course.stages==course.count and #course.names==course.count+1 and #course.missions==course.count)
 assert(#course.items==14*course.count and #course.boosts==2*course.count)
@@ -27,20 +29,23 @@ local function range(v,h,rise)
  local vy=math.sqrt(2*R.gravity*h)
  return v*(vy+math.sqrt(vy*vy-2*R.gravity*rise))/R.gravity
 end
+-- At maximum speed a level jump centered on a spark should land
+-- before the next ground spark, even with the temporary boost.
+assert(range(R.speed(R.max,world)+6,R.jump(R.max,world),0)<2*course.spacing)
 for i,stage in course.stages do
- local base=(i-1)*R.length
+ local base=(i-1)*course.length
  local decks=stage.decks
- assert(#decks>=2 and decks[1].from==0 and decks[#decks].to==R.length)
+ assert(#decks>=2 and decks[1].from==0 and decks[#decks].to==course.length)
  for _,deck in decks do
-  assert(deck.y>=0 and deck.y+R.jump(R.max)+3<=22,"outside server pickup zone")
+  assert(deck.y>=0 and deck.y+R.jump(R.max)+3<=R.pickupCeiling,"outside server pickup zone")
   assert(deck.to-deck.from>=(level==0 and 16 or 15) and math.abs(deck.x)+deck.width/2<=16,course.title.." stage "..i.." deck length "..(deck.to-deck.from))
  end
  local section=1
  local previous=0
  for _,b in ipairs(stage) do
-  assert(b.at-previous>=24 and b.at<=R.length-24 and b.at%12==0)
+  assert(b.at-previous>=2*course.spacing and b.at<=course.length-2*course.spacing and b.at%course.spacing==0)
   previous=b.at
-  local spark=course.items[(i-1)*14+b.at/12]
+  local spark=course.items[(i-1)*14+b.at/course.spacing]
   local from=decks[section]
   assert(spark.high==(b.lane==nil))
   if b.gap then
@@ -93,7 +98,7 @@ for i,stage in course.stages do
  end
  for j=1,14 do
   local spark=course.items[(i-1)*14+j]
-  assert(spark.d==base+j*12 and spark.value>0)
+  assert(spark.d==base+j*course.spacing and spark.value>0)
   if spark.high then continue end
   local safe=false
   for _,deck in decks do

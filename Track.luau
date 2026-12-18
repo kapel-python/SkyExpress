@@ -27,7 +27,7 @@ local function cargo(deck,d,b)
  if tall then
   w=2*math.abs(b.lane)
   x=math.sign(b.lane)*(w/2-16)
-  h=13.5
+  h=R.gateHeight
  end
  local y=deck.y
  if b.period then
@@ -79,7 +79,7 @@ local function halo(x,y,d)
  end
 end
 for i,stage in course.stages do
- local base=(i-1)*R.length
+ local base=(i-1)*course.length
  local section=1
  for _,b in ipairs(stage) do
   local deck=stage.decks[section]
@@ -88,7 +88,7 @@ for i,stage in course.stages do
    section+=1
    landing(stage.decks[section],base+stage.decks[section].from)
    if stage.rings then
-    local spark=course.items[(i-1)*14+b.at/12]
+    local spark=course.items[(i-1)*14+b.at/course.spacing]
     halo(spark.x,spark.y,base+b.at)
    end
   else
@@ -104,7 +104,7 @@ for i,stage in course.stages do
     neon(express.x+.9*k,express.y+.07,base+at,2.6,.14,.8,lemon,A(0,-k*.55,0))
    end
   end
-  sign(10,14,base+36,12,2.35,"ЭКСПРЕСС   •   14 м",lemon)
+  sign(10,14,base+3*course.spacing,12,2.35,"ЭКСПРЕСС   •   25 м",lemon)
  end
 end
 for j,d in course.boosts do

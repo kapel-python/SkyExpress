@@ -64,12 +64,13 @@ for world,course in R.courses do
  assert(workspace:FindFirstChild(arrivals[world],true),course.title)
  local arches={}
  inspect(world,arches)
- for _,d in {600,1200,1780} do
+ for i=1,course.count do
+  local d=i*course.length
   root.Position=r.Vector3.new(course.origin,63,-d)
   step()
   inspect(world,arches)
  end
- for i=1,course.count do assert(arches[i*R.length]) end
+ for i=1,course.count do assert(arches[i*course.length]) end
  assert(workspace:FindFirstChild(finishes[world],true),course.title)
  local nextWorld=world%#R.courses+1
  player.Phase="Train"
@@ -82,7 +83,7 @@ for world,course in R.courses do
  player.Phase="Lobby"
  root.Position=r.Vector3.new(R.course(nextWorld).origin,63,75)
  step()
- assert(parts==boarded and workspace:FindFirstChild(arrivals[nextWorld],true))
+ assert(parts==boarded and workspace:FindFirstChild(arrivals[nextWorld],true),arrivals[nextWorld])
 end
 cleanup()
 step()

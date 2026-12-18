@@ -203,8 +203,8 @@ for i,k in {"Speed","Jump"} do
  local b=rect(holder,0,0,118,44,i==1 and C("8AF2D1") or C("FFC1E0"),13,0,"TextButton")
  press(b)
  outline(b,1.5,navy)
- local title=i==1 and "Скорость" or "Прыжок"
- label(b,5,2,108,20,shortcuts and title.."  ["..(i==1 and "Z" or "X").."]" or title,navy,15)
+ local title=i==1 and "Бег +4" or "Прыжок +0,6"
+ label(b,5,2,108,20,shortcuts and title.."  ["..(i==1 and "Z" or "X").."]" or title,navy,12)
  local val=label(b,6,22,47,19,"Ур. 0",navy,12)
  local chip=rect(b,54,22,57,18,navy,9)
  gem(chip,5,2,.42,true)
@@ -589,7 +589,7 @@ local function refresh()
   tip.Text="Загружаем профиль…"
  elseif lobby then
   depotName.Text=world.."/"..#R.courses.."  •  "..course.title
-  departures.Text=(R.length*course.count).." м   •   Доставок "..wins
+  departures.Text=(course.length*course.count).." м   •   Доставок "..wins
   if not welcomed then
    welcomed=true
    notice("Добро пожаловать!",mint)
@@ -797,7 +797,7 @@ Run:BindToRenderStep("Express",Enum.RenderPriority.Camera.Value+2,function(dt)
  end
  if lastPhase~="Running" and lastPhase~="Countdown" then return end
  if not root then return end
- local total=R.length*course.count
+ local total=course.length*course.count
  local d=math.clamp(-root.Position.Z,0,total)
  local advance=162*d/total
  fill.Size=U(advance,4)

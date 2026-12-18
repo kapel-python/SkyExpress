@@ -13,7 +13,7 @@ local function showRecords()
  if not board then return end
  local runners={}
  for p,s in sessions do
-  if s.ready and s.Best1800>0 then table.insert(runners,{name=p.Name,time=s.Best1800}) end
+  if s.ready and s.Best9000>0 then table.insert(runners,{name=p.Name,time=s.Best9000}) end
  end
  table.sort(runners,function(a,b)
   if a.time==b.time then return a.name<b.name end
@@ -61,10 +61,11 @@ local function apply(p,s)
  if not h then return end
  h.UseJumpPower=false
  h.AutoJumpEnabled=false
- h.JumpHeight=s.Phase=="Train" and 0 or R.jump(s.Jump,s.World)
+ local racing=s.Phase=="Running"
+ h.JumpHeight=if s.Phase=="Train" then 0 elseif racing then R.jump(s.Jump,s.World) else 8
  local root=p.Character:FindFirstChild("HumanoidRootPart")
  if root then root.Anchored=immobilized(s) end
- h.WalkSpeed=immobilized(s) and 0 or R.speed(s.Speed,s.World)+(s.Boost>workspace:GetServerTimeNow() and 6 or 0)
+ h.WalkSpeed=if immobilized(s) then 0 elseif not racing then 20 else R.speed(s.Speed,s.World)+(s.Boost>workspace:GetServerTimeNow() and 6 or 0)
 end
 local function reset(s)
  s.Phase="Lobby"
@@ -98,7 +99,7 @@ local function move(p,s,depth)
  clearTrip(p,s)
  local ch=p.Character
  if not ch or not ch:FindFirstChild("HumanoidRootPart") then return end
- local checkpoint=if s.Station==0 then launch else s.Station*R.length+3
+ local checkpoint=if s.Station==0 then launch else s.Station*R.course(s.World).length+3
  local z=-(depth or (s.Phase=="Lobby" and R.start or checkpoint))
  ch:PivotTo(CFrame.new(R.course(s.World).origin,64,z))
  ch.HumanoidRootPart.AssemblyLinearVelocity=Vector3.zero
@@ -113,8 +114,9 @@ local function move(p,s,depth)
  update(p,s)
  send(p,"face")
 end
--- The legacy Aurora record belongs to a 900 m layout. Preserve it separately.
-local records={"Best1800","BestSky","BestTide","BestVolcano","BestAurora1800"}
+-- Only the first five slots participate in races. Keep previous times on save.
+local records={"Best9000","Best10500","Best12000","Best13500","Best15000",
+ "Best1800","BestSky","BestTide","BestVolcano","BestAurora1800"}
 local function disembark(p,s,arrived)
  if arrived then s.World=s.World%#R.courses+1 end
  s.Best=s[records[s.World]]
@@ -415,7 +417,8 @@ local function tickPlayer(p,s,now,dt)
    if now>=s.trip+R.swallow then
     landOnIsland(ch,root)
     root.Anchored=false
-    h.WalkSpeed=R.speed(s.Speed,s.World)
+    h.WalkSpeed=20
+    h.JumpHeight=8
     s.trip=-1
     p:SetAttribute("CandyTrip",-1)
    end
@@ -461,7 +464,7 @@ local function tickPlayer(p,s,now,dt)
   end
   return
  end
- if y< -8 or math.abs(x)>22 or d-s.last>math.max(28,dt*70+12) or d<s.Station*R.length-34 then
+ if y< -8 or math.abs(x)>22 or d-s.last>math.max(28,dt*(R.speed(s.Speed,s.World)+6)+18) or d<s.Station*course.length-34 then
   recover(p,s)
   return
  end
@@ -478,7 +481,7 @@ local function tickPlayer(p,s,now,dt)
  end
  if s.Boost~=0 and now>=s.Boost then s.Boost=0 apply(p,s) update(p,s) end
  -- Tide and Volcano descend up to four studs below the station floor.
- if math.abs(x)>16.5 or y< -2 or y>22 then return end
+ if math.abs(x)>16.5 or y< -2 or y>R.pickupCeiling then return end
  for j,at in course.boosts do
   local lane=course.boostX(j)
   if not s.pads[j] and near(at,lane,2.5,4.5,2.5,5.1) then
@@ -497,7 +500,7 @@ local function tickPlayer(p,s,now,dt)
  end
  for j=base+1,math.min(#course.items,base+14) do
   local item=course.items[j]
-  if not s.got[j] and near(item.d,item.x,item.y,4.2,item.high and 6 or 5,3.8) and (not item.high or y>=item.y-3.1) then
+  if not s.got[j] and near(item.d,item.x,item.y,4.2,item.high and 15 or 5,3.8) and (not item.high or y>=item.y-3.1) then
    s.got[j]=true
    s.Sparks+=1
    s.SectionSparks+=1
@@ -514,7 +517,7 @@ local function tickPlayer(p,s,now,dt)
    update(p,s)
   end
  end
- if d>=(s.Station+1)*R.length then
+ if d>=(s.Station+1)*course.length then
   s.Station+=1
   local payout=course.reward(s.Station)
   if s.SectionSparks>=10 then

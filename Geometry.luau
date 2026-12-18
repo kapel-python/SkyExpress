@@ -106,22 +106,22 @@ local function trim(base,deck,c)
    part("Обочина",k*13.47,y+.014,d,1,.028,l,c)
    part("Разметка",k*12.32,y+.014,d,.23,.028,l,white)
   end
-  for j=1,math.floor(l/12) do
-   local dd=base+deck.from+j*12-6
-   if wide then part("Штрих",k*5,y+.017,dd,.29,.034,4.5,"B3D9FF") end
-   part("Бордюр",rim,y+.037,dd,1.7*edge,.034,6,c)
+  for j=1,math.floor(l/course.spacing) do
+   local dd=base+deck.from+(j-.5)*course.spacing
+   if wide then part("Штрих",k*5,y+.017,dd,.29,.034,course.spacing*.36,"B3D9FF") end
+   part("Бордюр",rim,y+.037,dd,1.7*edge,.034,course.spacing*.5,c)
   end
  end
 end
 local function details()
  trim(0,{from=-42,to=0,width=32,x=0,y=0},mint)
  for i,stage in course.stages do
-  local base,c=(i-1)*R.length,course.colors[i]
+  local base,c=(i-1)*course.length,course.colors[i]
   for _,deck in stage.decks do trim(base,deck,c) end
   if stage.express then trim(base,stage.express,gold) end
-  arch(base+R.length,i,c)
+  arch(base+course.length,i,c)
  end
- trim(course.count*R.length,{from=0,to=50,width=32,x=0,y=0},gold)
+ trim(course.count*course.length,{from=0,to=50,width=32,x=0,y=0},gold)
 end
 return {part=part,orb=orb,pillar=pillar,disk=disk,neon=neon,wings=wings,sign=sign,arch=arch,details=details,
  parent=parent,new=new,R=R,A=A,course=course}

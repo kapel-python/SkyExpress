@@ -62,7 +62,7 @@ local ink,white,ice,mint,pink,gold="201C53","F3FAFF","71CEFF","58FFD9","FF92D6",
  end
  part("Шлагбаум",0,1.6,-41,32,3.2,1,ink,true)
  sign(0,1.8,-42,24,2.7,"СТАРТ  •  ИДИ ПО СТРЕЛКАМ",gold)
- sign(0,13,-43,27,4,"АВРОРА   •   "..R.aurora.count*R.length.." м",white)
+ sign(0,13,-43,27,4,"АВРОРА   •   "..R.aurora.count*R.aurora.length.." м",white)
  wings(0,17,-43,1)
  for j=1,8 do
   part("Роза ветров",0,.08,-75,1.4,.08,14,j%2==0 and ice or white,false,A(0,j*pi/8,0))
@@ -72,26 +72,26 @@ local ink,white,ice,mint,pink,gold="201C53","F3FAFF","71CEFF","58FFD9","FF92D6",
   return
  end
  for i,c in R.aurora.colors do
-  local base=(i-1)*R.length
-  orb(0,-62,base+70,520,48,310,"8EABED").CastShadow=false
+  local base=(i-1)*R.aurora.length
+  orb(0,-62,base+R.aurora.length/2,520,48,R.aurora.length,"8EABED").CastShadow=false
   for _,k in sides do
    -- Translucent ribbons follow a wave behind the islands.
    for j=0,11 do
-    local d=base+j*15
+    local d=base+j*R.aurora.length/12
     local a=d*.029+k
     local x=k*(112+14*math.cos(a))
     local y=38+13*math.sin(a)
-    local curtain=neon(x,y,d,1,29,18,j%3==0 and mint or c,A(0,k*.4*math.sin(a),0))
+    local curtain=neon(x,y,d,1,29,R.aurora.length/10,j%3==0 and mint or c,A(0,k*.4*math.sin(a),0))
     curtain.Transparency=.72
     star(k*(58+j%3*13),y+9,d,.46+j%3*.22,j%2==0 and white or c)
    end
    for j=0,1 do
     local x=k*(42+((i+j)%3)*8)
-    local d=base+25+j*88+k*21
+    local d=base+R.aurora.length*(.2+j*.5)+k*21
     local y=-8+4*((j+i)%3)
     local s=1.08+.24*((i+j)%3)
     floe(x,y,d,s,c)
-    if i%5==2 or i%5==0 and j==1 then
+    if i==1 and j==0 or i%5==2 or i%5==0 and j==1 then
      dome(x,y,d,s,c)
     elseif i%5==4 then
      for n=1,24 do
@@ -107,7 +107,7 @@ local ink,white,ice,mint,pink,gold="201C53","F3FAFF","71CEFF","58FFD9","FF92D6",
    end
   end
  end
- local finish=R.length*R.aurora.count
+ local finish=R.aurora.length*R.aurora.count
  dome(0,0,finish+37,1.45,gold)
  star(0,40,finish+37,4.5,gold)
  for j=1,24 do

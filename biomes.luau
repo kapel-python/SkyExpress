@@ -5,7 +5,7 @@ return function(g,world,depot,sky,aurora)
  local part,orb,pillar,disk,neon=g.part,g.orb,g.pillar,g.disk,g.neon
  local sides,pi={-1,1},math.pi
  local white,gold,ink="FFF9DF","FFCA4C","1B254D"
- local finish=course.count*R.length
+ local finish=course.count*course.length
  if depot then
   if world<=2 then sky(g,depot) end
   if world==1 then return end
@@ -192,14 +192,14 @@ return function(g,world,depot,sky,aurora)
  local draw=({[1]=forest,[3]=reef,[4]=basalt})[world]
  local floor=({[1]="38845B",[3]="119FCB",[4]="FB5433"})[world]
  for i=0,course.count do
-  local base=(i-1)*R.length
-  part("Горизонт",0,world==3 and -11 or -20,base+R.length/2,640,2,R.length,floor).CastShadow=false
+  local base=(i-1)*course.length
+  part("Горизонт",0,world==3 and -11 or -20,base+course.length/2,640,2,course.length,floor).CastShadow=false
   if i==course.count then
    part("Горизонт",0,world==3 and -11 or -20,finish+120,640,2,240,floor).CastShadow=false
   end
   for _,k in sides do
    for j=0,2 do
-    local d=base+27+60*j+k*11
+    local d=base+course.length*(j+.5)/3+k*11
     if d< -103 then continue end
     local x=k*((i==0 and 76 or 54)+7*((i+j+k)%3))
     draw(x,d,i,j)

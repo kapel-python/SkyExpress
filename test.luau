@@ -34,7 +34,7 @@ local lifts={GetChildren=function()
   for i,stage in course.stages do
    for _,b in ipairs(stage) do
     if b.period then
-     table.insert(blocks,{Touched=lift,CFrame=r.CFrame.new(course.origin,0,-((i-1)*R.length+b.at))})
+     table.insert(blocks,{Touched=lift,CFrame=r.CFrame.new(course.origin,0,-((i-1)*course.length+b.at))})
     end
    end
   end
@@ -90,7 +90,7 @@ local function tick(dt)
 end
 local function step(x,y,d)
  root.Position=V(x,y+60,-d)
- tick(.25)
+ tick(if p.Phase=="Running" then 2 else .25)
 end
 local function collect(j)
  local item=R.items[j]
@@ -127,7 +127,7 @@ stripe.fire(foot)
 assert(h.Health==100)
 assert(p.Cleared==0 and not p.Backpack[R.candy])
 assert(p.Loaded and p.Phase=="Lobby" and p.Start==0 and root.Position.Z==-R.start)
-assert(h.WalkSpeed==R.speed(0) and h.JumpHeight==R.jump(0) and not h.AutoJumpEnabled)
+assert(h.WalkSpeed==20 and h.JumpHeight==R.jump(0) and not h.AutoJumpEnabled)
 action("Speed")
 assert(p.Speed==0 and events.need==1)
 counter.Fragile.Triggered.fire(p)
@@ -151,8 +151,8 @@ for i=1,R.count do
  step(0,3,i*R.length)
  assert(p.Station==i and p.Perfect==i and p.SectionSparks==0)
  if i==1 then
-  step(0,-10,182)
-  assert(root.Position.Z==-183 and p.Falls==1 and p.Boost==0 and not p.Fragile and events.broken==1)
+  step(0,-10,R.length+2)
+  assert(root.Position.Z==-R.length-3 and p.Falls==1 and p.Boost==0 and not p.Fragile and events.broken==1)
   counter.Fragile.Triggered.fire(p)
   assert(not p.Fragile)
  end
@@ -171,7 +171,7 @@ end
 assert(p.Speed>=5 and p.Jump>=5)
 assert(board.Place1.Text:find("Courier") and board.Place2.Text=="")
 local visitor={ChildAdded=signal(),Name="Express",UserId=2,CharacterAdded=signal(),SetAttribute=p.SetAttribute}
-data.pilot_2={Best1800=56.14}
+data.pilot_2={Best9000=56.14}
 players.PlayerAdded.fire(visitor)
 assert(board.Place1.Text:find("Express") and board.Place1.Text:find("00:56.14",1,true))
 assert(board.Place2.Text:find("Courier"))
@@ -187,10 +187,10 @@ assert(p.Phase=="Finished" and p.Coins==money and p.Wins==1)
 assert(p.AdvanceAt)
 tick(p.AdvanceAt-now+.05)
 assert(p.World==2 and p.Best==0 and not p.AdvanceAt and root.Position.X==R.course(2).origin)
-assert(p.Station==0 and p.Sparks==0 and p.EndTime==0 and h.WalkSpeed==R.speed(level,2))
+assert(p.Station==0 and p.Sparks==0 and p.EndTime==0 and h.WalkSpeed==20)
 assert(p.Phase=="Lobby" and not root.Anchored and p.Falls==0)
 players.PlayerRemoving.fire(p)
-assert(data.pilot_1.Best1800==best)
+assert(data.pilot_1.Best9000==best)
 players.PlayerAdded.fire(p)
 assert(p.Cleared==1 and p.World==2 and root.Position.X==R.course(2).origin and not p.Backpack[R.candy])
 action("home")
@@ -199,8 +199,8 @@ assert(p.Coins==money and p.Wins==1 and p.Speed==level and p.Best==best and not 
 start()
 for i=1,6 do collect(i) end
 assert(p.Streak==6 and p.SectionSparks==6 and events.combo>0)
-step(12,3,84)
-step(12,3,89)
+step(12,3,R.items[7].d)
+step(12,3,R.items[7].d+5)
 assert(p.Streak==0)
 collect(8)
 assert(p.Streak==1)
@@ -211,7 +211,7 @@ step(0,3,0)
 for i=1,6 do collect(i) end
 assert(p.Earned==once and p.SectionSparks==7)
 for i=7,14 do collect(i) end
-step(0,3,180)
+step(0,3,R.length)
 assert(p.Perfect==1 and p.SectionSparks==0 and p.Earned+money==p.Coins)
 local checkpoint=p.Coins
 for _,hazard in {stripe,barrier,lift} do
@@ -221,10 +221,10 @@ for _,hazard in {stripe,barrier,lift} do
  assert(h.Health==0)
  h.Health=100
  p.CharacterAdded.fire(ch)
- assert(p.Station==1 and root.Position.Z==-183 and p.Coins==checkpoint)
+ assert(p.Station==1 and root.Position.Z==-R.length-3 and p.Coins==checkpoint)
 end
-step(0,3,920)
-assert(p.Station==1 and p.Coins==checkpoint and root.Position.Z==-183)
+step(0,3,R.length+700)
+assert(p.Station==1 and p.Coins==checkpoint and root.Position.Z==-R.length-3)
 action("lobby")
 assert(p.Phase=="Lobby" and p.Earned==0 and p.Coins==checkpoint and p.Start==0 and p.Wins==1)
 takeOrder()
@@ -239,7 +239,7 @@ action("lobby")
 takeOrder()
 start()
 -- Another run with a different pickup pattern and no falls.
-for d=12,R.count*R.length,12 do step(12,3,d) end
+for d=R.spacing,R.count*R.length,R.spacing do step(12,3,d) end
 assert(p.Phase=="Finished" and p.Fragile and p.Falls==0 and p.Wins==2)
 assert(p.Bonus==R.reward(R.count)+60+R.fragileBonus and p.Best<best)
 assert(events.go==4 and events.fragile==3)
@@ -330,7 +330,7 @@ local function train(world)
  assert(root.Position.X==R.course(p.World).origin and root.Position.Z==103)
 end
 -- Even a maxed legacy profile has to complete this campaign.
-data.pilot_1={Coins=50000,Speed=20,Jump=20,Best=32,Best1800=77,BestAurora=38,Wins=100}
+data.pilot_1={Coins=50000,Speed=20,Jump=20,Best=32,Best9000=77,Best1800=52,BestAurora=38,Wins=100}
 players.PlayerAdded.fire(p)
 stripe.fire(foot)
 assert(h.Health==100)
@@ -386,19 +386,20 @@ for world=2,#R.courses do
     if world==2 then p.Character=nil end
     players.PlayerAdded.fire(p)
     if not p.Character then p.Character=ch p.CharacterAdded.fire(ch) end
-    assert(p.Phase=="Running" and p.World==world and p.Station==1 and root.Position.Z==-183)
+    assert(p.Phase=="Running" and p.World==world and p.Station==1 and root.Position.Z==-course.length-3)
     assert(p.Falls==1 and p.Sparks==16 and p.Perfect==1 and p.SectionSparks==2)
     assert(math.abs(now-p.Start-elapsed)<.001 and p.Restored:sub(1,16)==string.rep("1",16))
     assert(p.Speed==0 and p.Jump==0 and h.WalkSpeed==R.speed(0,world))
+    step(course.origin+course.items[15].x,course.items[15].y,course.items[15].d)
    end
    step(course.origin+item.x,item.y,item.d)
    assert(p.Coins==balance)
   end
-  step(course.origin,3,i*R.length)
-  assert(p.Station==i and p.Perfect==i)
+  step(course.origin,3,i*course.length)
+  assert(p.Station==i and p.Perfect==i,world.." "..i.." "..p.Station.." "..p.Sparks.." "..p.Falls)
   if i==1 then
    step(0,3,200)
-   assert(root.Position.X==course.origin and root.Position.Z==-183 and p.Falls==1)
+   assert(root.Position.X==course.origin and root.Position.Z==-course.length-3 and p.Falls==1)
   end
  end
  assert(p.Sparks==140 and p.Phase=="Finished" and p.Best>0 and p.Wins==99+world)
@@ -506,7 +507,7 @@ assert(p.Phase=="Lobby" and not root.Anchored and not h.Sit)
 assert(other.World==2 and other.Phase=="Lobby")
 players.PlayerRemoving.fire(other)
 players.PlayerRemoving.fire(p)
-assert(data.pilot_1.Best==32 and data.pilot_1.Best1800==77 and data.pilot_1.BestAurora==38 and data.pilot_1.BestAurora1800==auroraBest)
+assert(data.pilot_1.Best==32 and data.pilot_1.Best9000==77 and data.pilot_1.Best1800==52 and data.pilot_1.BestAurora==38 and data.pilot_1.Best15000==auroraBest)
 print("On-demand trains, round trips, zero-upgrade campaign, checkpoint rejoin, Aurora course, reset and records OK")
 
 -- Revisiting an earlier world must not erase unlocks or force a later spawn.

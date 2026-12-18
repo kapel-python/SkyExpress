@@ -2,7 +2,7 @@ local R = {
  dangerWidth=1.5,
  candy="Радужка", islandX=6000, swallow=4.65,
  spectrum={"FF548E","FF994D","FFDF57","59F6AA","38DEFF","867AFF","EC76FF"},
- title="Земля", start=-75, length=180, count=10, max=20, gravity=160, fragileBonus=400, resultsTime=4, padZ=51, padWidth=20,
+ title="Земля", start=-75, count=10, max=20, gravity=160, fragileBonus=400, resultsTime=4, padZ=51, padWidth=20,
  names={"Депо","Клевер","Ручей","Яблоневый сад","Холмы","Тростник","Лесная почта","Сосны","Дубрава","Солнечная поляна","Старая мельница"},
  colors={"79E584","71E0BA","FF9B76","CAE681","61C5AB","FFCD50","88D793","F6A569","FFDF91","FFDB58"},
  missions={"Прыгай до полос — они смертельны","Ворота слева, затем справа","Меняй полосу на островках",
@@ -10,14 +10,11 @@ local R = {
   "Прыгай, когда барьер внизу","Прыгай с пня на пень","Целься в центр колец","Барьер и пять разрывов"}
 }
 function R.cost(n) return 20+15*n+10*n*n end
--- Every world supplies enough momentum for its longest mandatory jump.
--- Each purchased level still increases performance up to the same cap.
-local function effective(n,world)
- local base=R.course(world or 1).base
- return base+(R.max-base)*n/R.max
-end
-function R.speed(n,world) return 17+.75*effective(n,world) end
-function R.jump(n,world) return 5.5+.225*effective(n,world) end
+-- Keep each purchase equally valuable, including on the final route.
+function R.speed(n,world) return 32+8*((world or 1)-1)+4*n end
+function R.jump(n,world) return 8+((world or 1)-1)+.6*n end
+R.pickupCeiling=36
+R.gateHeight=28
 local milestones={[5]=5,[25]=20,[50]=45}
 function R.milestone(n) return milestones[n] or 0 end
 function R.combo(streak) return math.min(streak/2,15) end
@@ -39,7 +36,7 @@ R.stages={
  {jump(36,4,0,20,1),jump(72,4.3,6,15,2),jump(108,4.5,0,12,3),jump(144,5.5)},
  {jump(36,4.6,9,10),jump(72,5,3,11),jump(96,5.2,-3,11),jump(132,5.4,-9,10),jump(156,5.4)},
  {jump(36,5,-9,11),jump(72,5,-3,11),jump(96,5.2,-8,11),jump(120,5,-2,11),jump(144,5.6),
-  express={from=47,to=133+R.dangerWidth,x=10,width=7,y=1.5}},
+  express={from=198,to=702+R.dangerWidth,x=10,width=7,y=1.5}},
  {gate(24,11),hurdle(48,3.75,3.6),gate(72,-11),jump(96,5.4,-8,12),jump(120,5.5),gate(144,11)},
  {jump(36,5.1,-8,11,1.5),jump(60,5.2,-2,10,3),jump(84,5.8,4,11,1),
   jump(108,5,9,9,2.5),jump(132,5.6,4,10,1.5),jump(156,6)},
@@ -49,7 +46,7 @@ R.stages={
 }
 
 -- Each region has its own running line. Distances, launch heights and
--- barrier periods are tuned for that station's minimum pair of upgrades.
+-- barrier periods are tuned for each world without purchased upgrades.
 R.sky={
  title="Небеса",
  names={"Небесный вокзал","Мятный сад","Ветропарк","Персиковый мыс","Сиреневые сады","Полярная дуга",
@@ -137,6 +134,17 @@ for world,course in R.courses do
  course.origin=(world-1)*1080
  course.base=(world-1)*4
  course.count=R.count
+ -- Obstacles are authored on a 15-slot grid. Scale spacing separately
+ -- from jump distances so a boosted courier can land between jumps.
+ course.spacing=60+10*(world-1)
+ course.length=15*course.spacing
+ for _,stage in course.stages do
+  for _,b in ipairs(stage) do
+   b.at=b.at/12*course.spacing
+   if b.gap then b.gap=math.round(b.gap*25)/10 end
+   if b.height then b.height+=1.5 end
+  end
+ end
  course.items,course.boosts={},{}
  -- Scale station pay with the cost of the next pair of upgrades.
  local scale=({1,3,6,12,15})[world]
@@ -153,9 +161,9 @@ function R.liftPeriod(position)
  local course=R.course(1+math.round(position.X/1080))
  if not course then return nil end
  local d=-position.Z
- local index=math.floor(d/R.length)
+ local index=math.floor(d/course.length)
  for _,obstacle in ipairs(course.stages[index+1] or {}) do
-  if obstacle.at==d-index*R.length then return obstacle.period end
+  if obstacle.at==d-index*course.length then return obstacle.period end
  end
  return nil
 end
@@ -178,13 +186,13 @@ end
 -- The same deck boundaries drive the physical track and the trail of sparks.
 -- The winged spark marks the overlap of the two decks.
 local function deck(from,x,width,y)
- return {from=from,to=R.length,x=x,width=width,y=y}
+ return {from=from,x=x,width=width,y=y}
 end
 for world,course in R.courses do
  local lanes={}
  function course.boostX(j) return lanes[j] end
  for i,stage in course.stages do
-  local base=(i-1)*R.length
+  local base=(i-1)*course.length
   local floor=deck(0,0,32,0)
   stage.decks={floor}
   local points={{at=0,x=0}}
@@ -195,18 +203,18 @@ for world,course in R.courses do
     local left=math.max(floor.x-floor.width/2,obstacle.x-obstacle.width/2)
     local right=math.min(floor.x+floor.width/2,obstacle.x+obstacle.width/2)
     x=(left+right)/2
-    -- Authored jump distance includes the lethal lip. Keep the last
-    -- safe takeoff point and the far landing in their original positions.
+    -- The gap starts at the leading edge of the lethal lip.
     floor.to=at-obstacle.gap/2+R.dangerWidth
     floor=deck(at+obstacle.gap/2,obstacle.x,obstacle.width,obstacle.y)
     table.insert(stage.decks,floor)
    end
    table.insert(points,{at=at,x=x,y=y+(R.jump(0,world)+2),high=not obstacle.lane})
   end
-  table.insert(points,{at=R.length,x=0})
+  floor.to=course.length
+  table.insert(points,{at=course.length,x=0})
   local nextPoint,section=2,1
   for j=1,14 do
-   local t=12*j
+   local t=course.spacing*j
    while t>points[nextPoint].at do nextPoint+=1 end
    while t>stage.decks[section].to and section<#stage.decks do section+=1 end
    local a,b=points[nextPoint-1],points[nextPoint]

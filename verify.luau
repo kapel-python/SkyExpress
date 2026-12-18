@@ -125,7 +125,7 @@ for _,o in solids do
 end
 for j,d in course.boosts do assert(boosts[world][d]==origin+course.boostX(j)) end
 for i,stage in course.stages do
- local base=(i-1)*R.length
+ local base=(i-1)*course.length
  local function checkDeck(deck)
   assert(hasBox("Полотно",origin+deck.x,deck.y-1,base+(deck.from+deck.to)/2,deck.width,2,deck.to-deck.from))
  end
@@ -147,7 +147,7 @@ for i,stage in course.stages do
    end
   elseif b.lane then
    local x=math.sign(b.lane)*(math.abs(b.lane)-16)
-   assert(hasBox("Груз",origin+x,deck.y+6.75,d,2*math.abs(b.lane),13.5,2))
+   assert(hasBox("Груз",origin+x,deck.y+R.gateHeight/2,d,2*math.abs(b.lane),R.gateHeight,2))
   else
    assert(hasBox("Груз",origin+deck.x,deck.y+b.height/2,d,deck.width,b.height,2))
    assert(lifts[world][d]==b.period)

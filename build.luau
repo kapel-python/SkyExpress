@@ -75,7 +75,7 @@ local function cargo(deck,d,b)
  if tall then
   w=2*math.abs(b.lane)
   x=math.sign(b.lane)*(w/2-16)
-  h=13.5
+  h=R.gateHeight
  end
  local y=deck.y
  local load=part("Груз",x,y+h/2,d,w,h,2,"C43455",true)
@@ -94,12 +94,12 @@ local function cargo(deck,d,b)
    TextColor3=C(lemon),TextScaled=true,BackgroundTransparency=1})
  end
 end
-local finish=course.count*R.length
+local finish=course.count*course.length
 road(0,{from=-42,to=0,width=32,x=0,y=0},1)
 road(finish,{from=0,to=50,width=32,x=0,y=0},course.count)
 arch(0,0,mint)
 for i,stage in course.stages do
- local base=(i-1)*R.length
+ local base=(i-1)*course.length
  for _,deck in stage.decks do road(base,deck,i) end
  local section=1
  for _,b in ipairs(stage) do

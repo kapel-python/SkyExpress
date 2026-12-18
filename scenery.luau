@@ -3,7 +3,8 @@
 return function(g,depot)
 local R=g.R
 local part,orb,pillar,disk,neon,wings,new,parent=g.part,g.orb,g.pillar,g.disk,g.neon,g.wings,g.new,g.parent
-local finish=R.count*R.length
+local finish=R.count*g.course.length
+local function routeDepth(d) return d*g.course.length/180 end
 local A,pi=g.A,math.pi
 local sides={-1,1}
 local ink,white,steel,mint,gold="1D295B","FFFEF8","4B59A3","3FFFD3","FFB32A"
@@ -180,10 +181,10 @@ local function turbine(x,y,d,s,angle,c)
   tree(x+k*7*s,y,d+3*s,.76*s,teal,"36D5AE")
  end
 end
-turbine(-49,-6,232,1.28,.6,blue)
-turbine(46,-8.5,261,1.44,.14,red)
-turbine(-66,-5,311,1.72,.88,gold)
-turbine(36,-6,336,.96,-.41,blue)
+turbine(-49,-6,routeDepth(232),1.28,.6,blue)
+turbine(46,-8.5,routeDepth(261),1.44,.14,red)
+turbine(-66,-5,routeDepth(311),1.72,.88,gold)
+turbine(36,-6,routeDepth(336),.96,-.41,blue)
 -- Star port. The moons share the planet's pivot, outside its tilted ring.
 local function planet(x,y,d,s,c,rim)
  ball(x,y,d,18*s,c)
@@ -203,26 +204,26 @@ animate("Почта",blimp,-63,28,-9,1.12,blue)
 animate("Почта",parcel,54,14,-24,1.55,red,true)
 animate("Почта",parcel,-34,6.1,56,1.41,red,true)
 animate("Почта",blimp,39,23,99,1.02,red)
-animate("Почта",parcel,-30,7.5,279,1.24,teal,true)
-animate("Почта",blimp,-84,33,507,1.17,teal)
-animate("Почта",parcel,30,8,493,1.33,blue,true)
-animate("Почта",parcel,-34,10,676,1.46,"A441E6",true)
-animate("Почта",blimp,81,34,849,1.2,blue)
-animate("Орбита",planet,57,14,1294,1.46,"B369ED","F8A9FF")
-animate("Орбита",planet,-54,9,1342,1.56,blue,"3CF7FF")
-animate("Орбита",planet,69,26,1410,2.1,red,"FFCD5F")
-animate("Почта",blimp,-71,24,1423,1.15,"7339D8")
+animate("Почта",parcel,-30,7.5,routeDepth(279),1.24,teal,true)
+animate("Почта",blimp,-84,33,routeDepth(507),1.17,teal)
+animate("Почта",parcel,30,8,routeDepth(493),1.33,blue,true)
+animate("Почта",parcel,-34,10,routeDepth(676),1.46,"A441E6",true)
+animate("Почта",blimp,81,34,routeDepth(849),1.2,blue)
+animate("Орбита",planet,57,14,routeDepth(1294),1.46,"B369ED","F8A9FF")
+animate("Орбита",planet,-54,9,routeDepth(1342),1.56,blue,"3CF7FF")
+animate("Орбита",planet,69,26,routeDepth(1410),2.1,red,"FFCD5F")
+animate("Почта",blimp,-71,24,routeDepth(1423),1.15,"7339D8")
 animate("Почта",blimp,-86,36,finish+48,1.36,"FF783F")
  return
 end
 math.randomseed(7367)
 -- A quiet blue horizon behind a bank of distinct, fluffy silhouettes.
 for i=-1,R.count do
- local d=(i+.5)*R.length
- orb(0,-62,d,520,35,362,"A4CAFC").CastShadow=false
+ local d=(i+.5)*g.course.length
+ orb(0,-62,d,520,35,g.course.length,"A4CAFC").CastShadow=false
  for _,k in sides do
   for j=1,3 do
-   local dd=d+j*64-128
+   local dd=d+(j-2)*g.course.length/3
    cloud(k*math.random(139,192),math.random(-20,17),dd,math.random(21,34)*.1)
    cloud(k*math.random(48,76),math.random(-49,-39),dd+23,2.4)
   end
@@ -245,7 +246,7 @@ flower(-60,1,138,1.97,lemon)
 balloon(-57,29,116,1.02,blue)
 balloon(94,36,174,1.23,pink)
 
-balloon(89,38,302,1.22,gold)
+balloon(89,38,routeDepth(302),1.22,gold)
 
 -- Peach orchard.
 local function peach(x,y,d,s)
@@ -255,23 +256,23 @@ local function peach(x,y,d,s)
  orb(x+2.68*s,y+7.77*s,d,7*s,3.31*s,3.81*s,"27BC72")
  face(x,y-.2*s,d-6.02*s,1.45*s)
 end
-garden(-49,-6,415,1.48,3)
-garden(45,-2,454,1.28,3)
-garden(-59,-6,501,1.18,3)
-garden(60,4,522,1.21,3)
-peach(-48,3.85,405,1.49)
-peach(46,4,445,1)
-peach(-54,2.55,494,1.24)
-balloon(68,31,426,.94,red)
+garden(-49,-6,routeDepth(415),1.48,3)
+garden(45,-2,routeDepth(454),1.28,3)
+garden(-59,-6,routeDepth(501),1.18,3)
+garden(60,4,routeDepth(522),1.21,3)
+peach(-48,3.85,routeDepth(405),1.49)
+peach(46,4,routeDepth(445),1)
+peach(-54,2.55,routeDepth(494),1.24)
+balloon(68,31,routeDepth(426),.94,red)
 
 -- Giant blossoms and bowed flower stems in the lilac gardens.
 for j=0,4 do
- local x,y,d,s=(j%2==0 and 1 or -1)*(j%3*12+37),-7+j%3*4,579+30*j,1.17+j%2*.29
+ local x,y,d,s=(j%2==0 and 1 or -1)*(j%3*12+37),-7+j%3*4,routeDepth(579+30*j),1.17+j%2*.29
  garden(x,y,d,s,4)
  flower(x-1*s,y,d-5*s,3.72*s,j%2==1 and "FAB1FF" or "FF66A5")
  flower(x+5*s,y,d-8*s,1.78*s,white)
 end
-balloon(-48,35,632,1.12,pink)
+balloon(-48,35,routeDepth(632),1.12,pink)
 balloon(72,40,698,1.42,"855DFF")
 
 -- Polar arc. Faceted ice spires, snowy firs and little penguins.
@@ -289,7 +290,7 @@ local function penguin(x,y,d,s)
  ball(x,y+8.88*s,d,1.76*s,white)
 end
 for j=0,3 do
- local x,y,d,s=(j%2==0 and -1 or 1)*(j%3*7+41),-5+j%3*3,757+37*j,1.16+j%2*.31
+ local x,y,d,s=(j%2==0 and -1 or 1)*(j%3*7+41),-5+j%3*3,routeDepth(757+37*j),1.16+j%2*.31
  island(x,y,d,s,white,"5CE6FF")
  for h=-1,1 do
   local a=-h*.31
@@ -302,7 +303,7 @@ for j=0,3 do
  penguin(x-2*s,y,d-6*s,1.2*s)
  penguin(x+4*s,y,d-7*s,.65*s)
 end
-balloon(-61,29,899,1.13,teal)
+balloon(-61,29,routeDepth(899),1.13,teal)
 
 -- Sunlit bay. Striped parasols on sandbanks beside the express line.
 local function beach(x,y,d,s,color)
@@ -322,15 +323,15 @@ local function beach(x,y,d,s,color)
 end
 for j=0,3 do
  local k=j%2==0 and 1 or -1
- beach(k*(43+j),-5+j,932+37*j,1.17+.12*j,k==1 and red or teal)
+ beach(k*(43+j),-5+j,routeDepth(932+37*j),1.17+.12*j,k==1 and red or teal)
 end
-balloon(62,33,1022,1.34,gold)
+balloon(62,33,routeDepth(1022),1.34,gold)
 
 -- Storm front. Keep the flashes well off the course so they cannot
 -- be mistaken for the lightning-shaped takeoff markers.
 for j=0,4 do
  local k=j%2==0 and -1 or 1
- local x,y,d=k*(52+j*3),24+j%3*5,1104+j*31
+ local x,y,d=k*(52+j*3),24+j%3*5,routeDepth(1104+j*31)
  for i=-2,2 do
   local b=24-5*math.abs(i)
   ball(x+i*9,y,d+i*2,b,i%2==0 and "595CB2" or "818AE1")
@@ -347,7 +348,7 @@ end
 
 -- Dawn. Sunburst medallions echo the smaller jump rings.
 for j=0,3 do
- local x,d,y=(j%2==0 and -1 or 1)*(48+j*4),1467+j*38,4+4*j
+ local x,d,y=(j%2==0 and -1 or 1)*(48+j*4),routeDepth(1467+j*38),4+4*j
  disk(x,y,d,11,2,"FF8656")
  disk(x,y,d-1,9.3,.86,lemon)
  for i=1,12 do
