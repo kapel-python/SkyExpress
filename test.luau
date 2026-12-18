@@ -287,18 +287,22 @@ local function candyTrip(world,fall)
  tick(.06)
  assert(p.CandyTrip==0 and not root.Anchored and not ch[R.candy])
 end
-local cycle=(R.dwell+R.travel)*#R.courses
+
 local function train(world)
  local dest=world%#R.courses+1
  local origin=R.course(world).origin
- now=math.ceil(now/cycle)*cycle+(world-1)*(R.dwell+R.travel)+1
+ tick(R.travel+R.approach)
  local board=stops[world].Board.Triggered.fire
  board(p)
  assert(p.Phase=="Lobby")
  step(origin+12,3,-123)
  assert(root.Position.Z==-R.start)
  step(origin,3,-125)
- assert(root.Position.Z==125)
+ assert(root.Position.Z==125 and p.TrainArrival>now)
+ tick(R.approach+.1)
+ local arrival=p.TrainArrival
+ tick(60)
+ assert(p.TrainArrival==arrival and not p.TrainLeaving)
  stops[dest].Board.Triggered.fire(p)
  assert(p.Phase=="Lobby")
  board(p)
@@ -321,7 +325,7 @@ players.PlayerAdded.fire(p)
 stripe.fire(foot)
 assert(h.Health==100)
 assert(p.Cleared==0 and not p.Backpack[R.candy])
-now=math.ceil(now/cycle)*cycle+1
+tick(R.approach+R.travel)
 step(0,3,-125)
 stops[1].Board.Triggered.fire(p)
 assert(events.locked and p.Phase=="Lobby")
@@ -329,14 +333,26 @@ ch[R.candy]=tool
 tick(.1)
 assert(not ch[R.candy] and not root.Anchored and (p.CandyTrip or 0)==0)
 players.PlayerRemoving.fire(p)
+tick(.1)
 data.pilot_1.Cleared=1
 data.pilot_1.Jump=R.course(2).level-1
 players.PlayerAdded.fire(p)
 action("home")
-now=math.ceil(now/cycle)*cycle+R.dwell+1
+tick(R.approach+R.travel)
 step(0,3,-125)
 stops[1].Board.Triggered.fire(p)
-assert(events.waitTrain and p.Phase=="Lobby")
+assert(p.TrainArrival>now and p.Phase=="Lobby")
+tick(R.approach)
+step(0,3,-101)
+assert(not p.TrainLeaving)
+step(0,3,-92)
+assert(not p.TrainArrival and p.TrainRetreat==now)
+step(0,3,-115)
+assert(not p.TrainRetreat and p.TrainArrival==now+.25)
+step(0,3,-92)
+assert(not p.TrainArrival and p.TrainRetreat)
+tick(R.travel+.1)
+assert(not p.TrainArrival and not p.TrainLeaving and not p.TrainRetreat)
 step(0,3,-75)
 train(1)
 action("start")
@@ -435,9 +451,33 @@ assert(p.CandyTrip==0 and p.Phase=="Running" and p.World==2 and root.Position.X=
 action("lobby")
 action("home")
 assert(p.Best==77 and p.Cleared==5)
-now=math.ceil(now/cycle)*cycle+1
+tick(R.approach+R.travel)
+-- A second player can call an independent train at another station.
+local otherRoot={}
+local otherCh=setmetatable({HumanoidRootPart=otherRoot,PivotTo=function(_,cf) otherRoot.Position=cf.Position end},{__index=ch})
+local other={ChildAdded=signal(),Name="Peer",FindFirstChildOfClass=p.FindFirstChildOfClass,UserId=62,CharacterAdded=signal(),SetAttribute=p.SetAttribute,Character=otherCh}
+data.pilot_62={Cleared=2}
+players.PlayerAdded.fire(other)
+remote.OnServerEvent.fire(other,"home")
+otherRoot.Position=stops[1].Position
 step(0,3,-125)
+local shared=p.TrainArrival
+assert(shared and shared==other.TrainArrival)
+step(0,3,-75)
+assert(p.TrainArrival==shared and not p.TrainRetreat)
+players.PlayerRemoving.fire(other)
+data.pilot_62.Cleared=5
+players.PlayerAdded.fire(other)
+otherRoot.Position=stops[5].Position
+step(0,3,-125)
+tick(R.approach+.05)
+stops[5].Board.Triggered.fire(other)
+assert(other.Phase=="Train" and other.SeatX==0)
+tick(.1)
+assert(not p.TrainLeaving)
 stops[1].Board.Triggered.fire(p)
+assert(p.SeatX==0 and p.Departure>other.Departure)
+players.PlayerRemoving.fire(other)
 -- Fill the other seats at the same stop. Disconnection frees a seat.
 local passengers={}
 local seats={[p.SeatX]=true}
@@ -449,7 +489,7 @@ for i=1,#R.seats do
  root.Position=stops[1].Position
  stops[1].Board.Triggered.fire(rider)
  if i<#R.seats then
-  assert(rider.Phase=="Train" and not seats[rider.SeatX])
+  assert(rider.Phase=="Train" and rider.Departure==p.Departure and not seats[rider.SeatX])
   seats[rider.SeatX]=true
  else
   assert(rider.Phase=="Lobby" and events.full==1)
@@ -464,7 +504,7 @@ p.CharacterAdded.fire(ch)
 assert(p.Phase=="Lobby" and not root.Anchored and not h.Sit)
 players.PlayerRemoving.fire(p)
 assert(data.pilot_1.Best==32 and data.pilot_1.Best1800==77 and data.pilot_1.BestAurora==38 and data.pilot_1.BestAurora1800==auroraBest)
-print("Train schedule, round trips, level gate, Aurora course, reset and records OK")
+print("On-demand trains, round trips, level gate, Aurora course, reset and records OK")
 
 -- Start without station props and simulate a read taking longer than the deadline.
 workspace.FindFirstChild=function() return nil end

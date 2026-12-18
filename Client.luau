@@ -674,7 +674,6 @@ net.OnClientEvent:Connect(function(kind,a,b,c)
  if kind=="face" then task.defer(face)
  elseif kind=="level" then notice("Оба навыка до ур. "..course.level,gold)
  elseif kind=="locked" then notice("Сначала пройди мир "..worldIndex(),gold)
- elseif kind=="waitTrain" then notice("Поезд через "..a.." с",ice)
  elseif kind=="full" then notice("Вагон заполнен",gold)
  elseif kind=="fragile" then
   sound(1.37)
@@ -731,7 +730,7 @@ local function journey(now,cam)
  local fog=math.clamp((speed-.71)/.27,0,1)
  fog=fog*fog*(3-2*fog)
  local dir=if nextIndex()>worldIndex() then 1 else -1
- local x=R.shuttle(now)
+ local x=R.shuttle(worldIndex(),now,departure)
  local seat=attr("SeatX")
  local at=V(x+seat,64,132)
  local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
@@ -787,11 +786,11 @@ Run:BindToRenderStep("Express",Enum.RenderPriority.Camera.Value+2,function(dt)
  if lastPhase=="Lobby" and root then
   local nearTrain=root.Position.Z>106 and math.abs(root.Position.X-course.origin)<13
   if nearTrain then
-   local docked,left=R.schedule(worldIndex(),now)
+   local docked,status=R.platformStatus(now,attr("TrainArrival"),attr("TrainLeaving"))
    destination.Text="Экспресс   •   "..R.course(nextIndex()).title
    local action=shortcuts and "Удерживай F" or "Удерживай «Сесть в поезд»"
    tip.Text=if nextLocked() then "Сначала пройди мир «"..course.title.."»"
-    else (docked and action.."  •  " or "Прибытие через ")..math.ceil(left).." с"
+    elseif docked then action else status
   elseif atPlatform then
    refresh()
   end

@@ -277,10 +277,11 @@ task.spawn(function()
 end)
 local function scenery(pos,now,serverTime)
  for world,sign in signs do
-  local docked,left=R.schedule(world,serverTime)
-  local label=(docked and "Посадка  •  " or "Прибытие через ")..math.ceil(left).." с"
-  if docked and world<#R.courses and attr("Cleared")<world then
+  local here=world==math.max(1,attr("World"))
+  local docked,label=R.platformStatus(serverTime,here and attr("TrainArrival") or 0,attr("TrainLeaving"))
+  if world<#R.courses and attr("Cleared")<world then
    label="Сначала заверши рейс • "..R.course(world).title
+   docked=false
   end
   if sign.Text~=label then sign.Text=label end
   local prompt=docks[world] and docks[world]:FindFirstChild("Board")
@@ -463,9 +464,21 @@ local function animate(dt)
  local close=cam and (cam.CFrame.Position-root.Position).Magnitude<3
  local nextPhase=player:GetAttribute("Phase")
  if train and math.abs(root.Position.Z-132)<300 then
-  local x=R.shuttle(serverTime)
-  if x~=train.offset then
-   train.model:PivotTo(train.cf*T(x,0,0))
+  local world=math.max(1,attr("World"))
+  local arrival,retreat=attr("TrainArrival"),attr("TrainRetreat")
+  local departure=nextPhase=="Train" and attr("Departure") or attr("TrainLeaving")
+  local x
+  if departure>0 and serverTime>=departure then
+   x=R.shuttle(world,serverTime,departure)
+  elseif arrival>0 or retreat>0 then
+   local distance=arrival>0 and arrival-serverTime or serverTime-retreat
+   local remaining=math.clamp(distance/R.approach,0,1)
+   local direction=world==#R.courses and -1 or 1
+   x=R.course(world).origin-direction*132*remaining^2
+  end
+  if not train.placed or x~=train.offset then
+   train.placed=true
+   train.model:PivotTo(train.cf*(x and T(x,0,0) or T(0,-500,0)))
    train.offset=x
   end
  end

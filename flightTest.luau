@@ -64,8 +64,7 @@ for world in R.courses do
  map["Посадка "..world]={FindFirstChild=get,Board=boarding[world]}
 end
 for i=1,7 do map["Призма "..i]={Position=V(R.islandX+32,60,-i*14)} end
-local leg=R.dwell+R.travel
-local now=leg*#R.courses+1
+local now=100
 local workspace={FindFirstChild=get,GetServerTimeNow=function()return now end,WaitForChild=get,["Небесный экспресс"]=map,
  CurrentCamera={CFrame=T(0,69,43)}}
 local gui={Destroying=signal()}
@@ -99,20 +98,35 @@ assert(pet.pose~=pose and clock~=hand.pose and parcel.pose and not rotor.pose an
 assert(string.find(timetables[1].Text,"Сначала заверши рейс"))
 p.Cleared=#R.courses
 for world,course in R.courses do
- now=leg*(#R.courses+world-1)+1
- frame(.05)
+ p.World=world
+ p.TrainArrival=now+R.approach
+ frame(.2)
+ assert(not boarding[world].Enabled and timetables[world].Text=="Поезд прибывает")
+ assert(math.abs(train.pose.Position.X-course.origin)>10)
+ frame(R.approach)
  assert(math.abs(train.pose.Position.X-course.origin)<.01)
- assert(timetables[world].Text=="Посадка  •  "..(R.dwell-1).." с")
+ assert(timetables[world].Text=="Поезд ждёт • посадка")
  for index,board in boarding do assert(board.Enabled==(index==world)) end
  local parked=train.pose
+ p.TrainArrival,p.TrainRetreat=nil,now
+ frame(.4)
+ assert(not boarding[world].Enabled and math.abs(train.pose.Position.X-course.origin)>5)
+ p.TrainRetreat,p.TrainArrival=nil,now+.4
+ frame(.45)
+ assert(boarding[world].Enabled and train.pose==parked)
  p.Phase="Train"
- now+=R.dwell
- frame(.05)
+ p.Departure=now+R.boarding
+ p.TrainLeaving=p.Departure
+ frame(R.boarding+1)
  assert(not pet.Parent and not bag.Parent)
  assert(not boarding[world].Enabled and parked~=train.pose)
- assert(timetables[world].Text=="Прибытие через "..(leg*#R.courses-R.dwell-1).." с")
+ assert(timetables[world].Text=="Поезд отправился")
  p.Phase="Lobby"
+ p.TrainArrival,p.TrainLeaving=nil,nil
+ frame(.1)
+ assert(train.pose.Position.Y<0)
 end
+p.World=1
 p.Fragile=true
 events.Fragile.fire()
 send("fragile")

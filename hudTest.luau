@@ -249,18 +249,22 @@ local function run(w,h,export)
  for world,course in R.courses do
   local id=world%#R.courses+1
   local target=R.course(id)
-  now=(world-1+#R.courses*3)*(R.travel+R.dwell)
+  now+=12
+  p.TrainArrival=now+R.approach
   p.World=world p.Cleared=world p.Phase="Lobby"
   root.Position=r.Vector3.new(course.origin,63,122)
   paint()
   assert(byName.WorldName.Text:find(course.title,1,true))
   assert(byName.Destination.Text:find(target.title,1,true))
+  assert(byName.Mission.Text=="Поезд прибывает")
+  now+=R.approach+.1
+  paint()
   assert(byName.Mission.Text:find("Удерживай"))
   root.Position=r.Vector3.new(course.origin,63,75)
   calls.Express(.016)
   assert(byName.Mission.Text:find(target.title,1,true))
   p.Phase="Train" p.SeatX=4
-  p.Departure=now+R.dwell
+  p.Departure=now+R.boarding
   root.Anchored=true
   paint()
   layout()

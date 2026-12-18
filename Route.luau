@@ -150,27 +150,21 @@ function R.liftPeriod(position)
  return nil
 end
 
--- One train, five stops. Times are absolute so late joiners and all
--- platforms agree on the location even when a client skips frames.
-R.dwell,R.travel=6,4
+-- The first rider starts the boarding countdown. Empty trains have no timer.
+R.approach,R.boarding,R.travel=1.15,2.5,4
 R.seats={0,-4,4,-8,8}
-function R.shuttle(now)
- local leg=R.dwell+R.travel
- local from=math.floor(now/leg)%#R.courses+1
- local to=from%#R.courses+1
- local elapsed=now%leg
- local t=math.clamp((elapsed-R.dwell)/R.travel,0,1)
+function R.shuttle(world,now,departure)
+ local t=math.clamp((now-departure)/R.travel,0,1)
  local u=if t<.5 then 4*t^3 else 1-4*(1-t)^3
- local start=R.course(from).origin
- local x=start+(R.course(to).origin-start)*u
- return x,from,now-elapsed+R.dwell,to
+ local start=R.course(world).origin
+ return start+(R.course(world%#R.courses+1).origin-start)*u
 end
-function R.schedule(world,now)
- local _,from,departure=R.shuttle(now)
- local remaining=departure-now
- if from==world and remaining>0 then return true,remaining end
- local stops=(world-from-1)%#R.courses
- return false,remaining+R.travel+stops*(R.dwell+R.travel)
+function R.platformStatus(now,arrival,departure)
+ if arrival==0 then return false,"Подойди к перрону" end
+ if now<arrival then return false,"Поезд прибывает" end
+ if departure==0 then return true,"Поезд ждёт • посадка" end
+ if now>=departure then return false,"Поезд отправился" end
+ return true,"Отправление через "..math.ceil(departure-now).." с"
 end
 
 -- The same deck boundaries drive the physical track and the trail of sparks.

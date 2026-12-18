@@ -123,7 +123,7 @@ local function disembark(p,s,arrived)
 end
 local function ride(p,s,now)
  if now>=s.Departure+R.travel then disembark(p,s,true) return end
- local x=R.shuttle(now)
+ local x=R.shuttle(s.World,now,s.Departure)
  local ch=p.Character
  local h=ch:FindFirstChildOfClass("Humanoid")
  h.Sit=true
@@ -481,12 +481,61 @@ local function tickPlayer(p,s,now,dt)
   update(p,s)
  end
 end
+-- Stations are independent. Keep the train until the last waiting player
+-- leaves, using a wider exit zone so a step backwards won't dismiss it.
+local stations={}
+for world in R.courses do stations[world]={} end
+local function dispatch(now)
+ for _,stop in stations do stop.wanted=false end
+ for p,s in sessions do
+  if not s.ready or s.Phase~="Lobby" or s.trip then s.waiting=nil continue end
+  local ch=p.Character
+  local root=ch and ch:FindFirstChild("HumanoidRootPart")
+  local h=ch and ch:FindFirstChildOfClass("Humanoid")
+  local pos=root and root.Position
+  local near=s.waiting==s.World
+  if pos and h and h.Health>0 and pos.Y>56 and pos.Y<80
+   and pos.Z>=(near and 98 or 106) and pos.Z<=129
+   and math.abs(pos.X-R.course(s.World).origin)<(near and 20 or 14) then
+   s.waiting=s.World
+   stations[s.World].wanted=true
+  else
+   s.waiting=nil
+  end
+ end
+ for _,stop in stations do
+  if stop.departure and now>=stop.departure+R.travel then
+   stop.arrival,stop.departure=nil,nil
+  end
+  -- Reverse an empty approach at the same point on its easing curve.
+  if stop.retreat and now>=stop.retreat+R.approach then stop.retreat=nil end
+  if stop.wanted and not stop.arrival then
+   stop.arrival=now+(stop.retreat and now-stop.retreat or R.approach)
+   stop.retreat=nil
+  elseif stop.arrival and not stop.departure and not stop.wanted then
+   stop.retreat=now-math.max(0,stop.arrival-now)
+   stop.arrival=nil
+  end
+ end
+ for p,s in sessions do
+  if not s.ready then continue end
+  local stop=stations[s.World]
+  if s.arrival~=stop.arrival or s.leaving~=stop.departure or s.retreat~=stop.retreat then
+   s.retreat=stop.retreat
+   p:SetAttribute("TrainRetreat",s.retreat)
+   s.arrival,s.leaving=stop.arrival,stop.departure
+   p:SetAttribute("TrainArrival",s.arrival)
+   p:SetAttribute("TrainLeaving",s.leaving)
+  end
+ end
+end
 local elapsed=0
 Run.Heartbeat:Connect(function(dt)
  elapsed+=dt
  if elapsed<.05 then return end
  local now=workspace:GetServerTimeNow()
  for p,s in sessions do if s.ready then tickPlayer(p,s,now,elapsed) end end
+ dispatch(now)
  elapsed=0
 end)
 
@@ -536,15 +585,16 @@ for world in R.courses do
   if not root or not h or h.Health<=0 or (root.Position-dock.Position).Magnitude>9 then return end
   local now=workspace:GetServerTimeNow()
   if destination>s.Cleared+1 then send(p,"locked") return end
-  local open,left=R.schedule(world,now)
-  if not open then send(p,"waitTrain",math.ceil(left)) return end
+  local stop=stations[world]
+  if not stop.arrival or now<stop.arrival or (stop.departure and now>=stop.departure) then return end
   local taken={}
   for _,other in sessions do
-   if other.SeatX then taken[other.SeatX]=true end
+   if other.World==world and other.SeatX then taken[other.SeatX]=true end
   end
   for _,seat in R.seats do
    if not taken[seat] then
-    s.SeatX,s.Departure=seat,now+left
+    stop.departure=stop.departure or now+R.boarding
+    s.SeatX,s.Departure=seat,stop.departure
     s.Phase="Train"
     apply(p,s)
     ride(p,s,now)
