@@ -113,7 +113,7 @@ local origin=course.origin
 assert(pads[world])
 local dock=map["Посадка "..world]
 local sign=map["Расписание "..world].Display
-assert(sign.Departure and string.find(sign.Line.Text,R.course(world%#R.courses+1).title,1,true))
+assert(sign.Departure and string.find(sign.Line.Text,course.title,1,true))
 if world>1 and world<5 then assert(map["Вокзал "..world].CanCollide) end
 assert((dock.CFrame.Position-r.Vector3.new(origin,62.6,125)).Magnitude<.001,tostring(dock.CFrame.Position))
 assert(hasBox("Трап",origin,-.55,-123.3,16,1.1,6.6))

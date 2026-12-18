@@ -50,7 +50,7 @@ local function send(p,kind,...)
  event:FireClient(p,kind,...)
 end
 local function update(p,s)
- for _,key in {"World","Cleared","Restored","Departure","Phase","Fragile","Falls","Coins","Speed","Jump","Wins","Best","Station","Sparks","Start","AdvanceAt","Boost","EndTime","Bonus","Earned","Streak","Perfect","PB","SectionSparks"} do
+ for _,key in {"World","Cleared","Restored","TrainTarget","Departure","Phase","Fragile","Falls","Coins","Speed","Jump","Wins","Best","Station","Sparks","Start","AdvanceAt","Boost","EndTime","Bonus","Earned","Streak","Perfect","PB","SectionSparks"} do
   p:SetAttribute(key,s[key])
  end
  p.leaderstats["Доставки"].Value=s.Wins
@@ -118,7 +118,8 @@ end
 local records={"Best9000","Best10500","Best12000","Best13500","Best15000",
  "Best1800","BestSky","BestTide","BestVolcano","BestAurora1800"}
 local function disembark(p,s,arrived)
- if arrived then s.World=s.World%#R.courses+1 end
+ if arrived then s.World=s.TrainTarget end
+ s.TrainTarget=nil
  s.Best=s[records[s.World]]
  s.Departure=nil
  s.Phase="Lobby"
@@ -186,7 +187,7 @@ local function save(p,s)
  local record={Coins=s.Coins,Speed=s.Speed,Jump=s.Jump,Best=s.legacyBest,BestAurora=s.BestAurora,
   Cleared=s.Cleared,Wins=s.Wins,Stamp=DateTime.now().UnixTimestampMillis}
  for _,key in records do record[key]=s[key] end
- record.LastWorld=s.Phase=="Finished" and math.min(s.World+1,#R.courses) or s.World
+ record.LastWorld=s.World
  if s.Phase=="Running" then
   local course=R.course(s.World)
   record.Run={World=s.World,Station=s.Station,Falls=s.Falls,Fragile=s.Fragile,
@@ -345,20 +346,30 @@ local function beginRun(p,s)
  move(p,s)
 end
 local function endRun(p,s)
- if s.Phase=="Finished" and s.World<#R.courses then
-  s.World+=1
-  s.Best=s[records[s.World]]
- end
+ local finished=s.Phase=="Finished"
  reset(s)
- move(p,s)
+ -- Return to the departure platform in the same world. Boarding is optional.
+ move(p,s,finished and -119 or nil)
  update(p,s)
  send(p,"restart")
 end
-event.OnServerEvent:Connect(function(p,action)
+local selectRoute
+local function closeRoutes(p,s)
+ if s.choosing then
+  s.choosing=nil
+  p:SetAttribute("ChoosingRoute",nil)
+ end
+end
+event.OnServerEvent:Connect(function(p,action,target)
  local s=sessions[p]
  if not s or not s.ready then return end
  if s.trip then
   if s.trip==-1 and action=="leaveClouds" then move(p,s) end
+  return
+ end
+ if s.choosing then
+  if action=="cancelRoute" then closeRoutes(p,s)
+  elseif action=="travel" then selectRoute(p,s,target) end
   return
  end
  if os.clock()<(s.next or 0) then return end
@@ -580,6 +591,10 @@ local function dispatch(p,s,now)
    arrival=nil
   end
  end
+ if s.choosing then
+  local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+  if not arrival or not root or (root.Position-s.choosing.Position).Magnitude>9 then closeRoutes(p,s) end
+ end
  if s.arrival~=arrival or s.retreat~=retreat then
   s.arrival,s.retreat=arrival,retreat
   p:SetAttribute("TrainRetreat",retreat)
@@ -623,15 +638,35 @@ if counter then
  order.Parent=counter
 end
 
+-- A prompt opens the timetable. Recheck the player and dock on selection.
+selectRoute=function(p,s,target)
+ if not validIndex(target,1,R.unlocked(s.Cleared)) or target==s.World then return end
+ local ch=p.Character
+ local root=ch and ch:FindFirstChild("HumanoidRootPart")
+ local h=ch and ch:FindFirstChildOfClass("Humanoid")
+ local now=workspace:GetServerTimeNow()
+ if s.Phase~="Lobby" or s.platformWorld~=s.World or not s.arrival or now<s.arrival
+  or not root or not h or h.Health<=0 or (root.Position-s.choosing.Position).Magnitude>9 then
+  closeRoutes(p,s)
+  return
+ end
+ closeRoutes(p,s)
+ s.TrainTarget=target
+ s.Departure=now+R.boarding
+ s.Phase="Train"
+ apply(p,s)
+ h.Sit=true
+ update(p,s)
+ dispatch(p,s,now)
+end
 -- Boarding is private, but proximity and unlocks are checked on the server.
 for world in R.courses do
- local destination=world%#R.courses+1
  local dock=map and map:FindFirstChild("Посадка "..world)
  if not dock then continue end
  local prompt=Instance.new("ProximityPrompt")
  prompt.Name="Board"
- prompt.ObjectText="Экспресс  •  "..R.course(destination).title
- prompt.ActionText="Сесть в поезд"
+ prompt.ObjectText="Небесный экспресс"
+ prompt.ActionText="Выбрать станцию"
  prompt.KeyboardKeyCode=Enum.KeyCode.F
  prompt.RequiresLineOfSight=false
  prompt.MaxActivationDistance=8
@@ -644,14 +679,10 @@ for world in R.courses do
   local h=ch and ch:FindFirstChildOfClass("Humanoid")
   if not root or not h or h.Health<=0 or (root.Position-dock.Position).Magnitude>9 then return end
   local now=workspace:GetServerTimeNow()
-  if destination>R.unlocked(s.Cleared) then send(p,"locked") return end
+  if s.Cleared==0 then send(p,"locked") return end
   if s.platformWorld~=world or not s.arrival or now<s.arrival then return end
-  s.Departure=now+R.boarding
-  s.Phase="Train"
-  apply(p,s)
-  h.Sit=true
-  update(p,s)
-  dispatch(p,s,now)
+  s.choosing=dock
+  p:SetAttribute("ChoosingRoute",true)
  end)
  prompt.Parent=dock
 end

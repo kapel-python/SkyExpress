@@ -186,13 +186,13 @@ tick(2)
 assert(p.Phase=="Finished" and p.Coins==money and p.Wins==1)
 assert(p.AdvanceAt)
 tick(p.AdvanceAt-now+.05)
-assert(p.World==2 and p.Best==0 and not p.AdvanceAt and root.Position.X==R.course(2).origin)
+assert(p.World==1 and p.Best==best and not p.AdvanceAt and root.Position.Z==119)
 assert(p.Station==0 and p.Sparks==0 and p.EndTime==0 and h.WalkSpeed==20)
 assert(p.Phase=="Lobby" and not root.Anchored and p.Falls==0)
 players.PlayerRemoving.fire(p)
 assert(data.pilot_1.Best9000==best)
 players.PlayerAdded.fire(p)
-assert(p.Cleared==1 and p.World==2 and root.Position.X==R.course(2).origin and not p.Backpack[R.candy])
+assert(p.Cleared==1 and p.World==1 and root.Position.X==0 and not p.Backpack[R.candy])
 action("home")
 assert(p.Coins==money and p.Wins==1 and p.Speed==level and p.Best==best and not p.NoSave)
 
@@ -244,7 +244,7 @@ assert(p.Phase=="Finished" and p.Fragile and p.Falls==0 and p.Wins==2)
 assert(p.Bonus==R.reward(R.count)+60+R.fragileBonus and p.Best<best)
 assert(events.go==4 and events.fragile==3)
 action("again")
-assert(not p.Fragile and p.Phase=="Lobby" and p.World==2)
+assert(not p.Fragile and p.Phase=="Lobby" and p.World==1)
 players.PlayerRemoving.fire(p)
 
 -- A saved time on the short course must survive loading and saving.
@@ -298,8 +298,9 @@ local function candyTrip(world,fall)
  assert(p.CandyTrip==0 and not root.Anchored and not ch[R.candy])
 end
 
-local function train(world)
- local dest=world%#R.courses+1
+local function train(world,dest)
+ dest=dest or world%#R.courses+1
+ step(R.course(world).origin,3,-75)
  local origin=R.course(world).origin
  tick(R.travel+R.approach)
  local board=stops[world].Board.Triggered.fire
@@ -316,6 +317,21 @@ local function train(world)
  stops[dest].Board.Triggered.fire(p)
  assert(p.Phase=="Lobby")
  board(p)
+ assert(p.ChoosingRoute and p.Phase=="Lobby")
+ for _,invalid in {world,0,1.5,"3",R.unlocked(p.Cleared)+1} do
+  remote.OnServerEvent.fire(p,"travel",invalid)
+  assert(p.Phase=="Lobby" and not p.TrainTarget)
+ end
+ root.Position=V(origin,63,75)
+ remote.OnServerEvent.fire(p,"travel",dest)
+ assert(not p.ChoosingRoute and p.Phase=="Lobby")
+ root.Position=V(origin,63,125)
+ board(p)
+ remote.OnServerEvent.fire(p,"cancelRoute")
+ assert(not p.ChoosingRoute and p.Phase=="Lobby")
+ board(p)
+ remote.OnServerEvent.fire(p,"travel",dest)
+ assert(p.TrainTarget==dest and not p.ChoosingRoute)
  assert(p.Phase=="Train" and h.Sit and root.Anchored)
  ch[R.candy]=tool
  tick(.1)
@@ -404,14 +420,15 @@ for world=2,#R.courses do
  end
  assert(p.Sparks==140 and p.Phase=="Finished" and p.Best>0 and p.Wins==99+world)
  assert(p.Cleared==world and data.pilot_1.Cleared==world)
- assert(not data.pilot_1.Run and data.pilot_1.LastWorld==math.min(world+1,#R.courses))
+ assert(not data.pilot_1.Run and data.pilot_1.LastWorld==world)
  assert((p.Backpack[R.candy]~=nil)==(world==#R.courses))
  tick(R.resultsTime+.1)
  if world==#R.courses then
   assert(p.Phase=="Finished" and not p.AdvanceAt)
   action("again")
  end
- assert(p.World==math.min(world+1,#R.courses) and p.Phase=="Lobby" and p.Sparks==0)
+ assert(p.World==world and p.Phase=="Lobby" and p.Sparks==0)
+ if world<#R.courses then train(world,world+1) end
 end
 local auroraBest=p.Best
 players.PlayerRemoving.fire(p)
@@ -420,6 +437,16 @@ players.PlayerAdded.fire(p)
 assert(p.Cleared==5 and p.Backpack[R.candy] and p.Backpack[R.candy].CanBeDropped==false)
 assert(p.World==5 and p.Best==auroraBest and root.Position.X==R.aurora.origin)
 train(5)
+-- Exercise all 20 directed routes, including non-adjacent stops.
+for origin=1,#R.courses do
+ if p.World~=origin then train(p.World,origin) end
+ for dest=1,#R.courses do
+  if dest==origin then continue end
+  train(origin,dest)
+  train(dest,origin)
+ end
+end
+train(5,1)
 assert(p.Best==77)
 -- An unrelated tool with the same name must not trigger the reward.
 ch[R.candy]=tool
@@ -495,9 +522,12 @@ stops[1].Board.Triggered.fire(p)
 assert(p.Phase=="Lobby","cannot board a peer's train")
 tick(R.approach+.1)
 stops[1].Board.Triggered.fire(other)
+remote.OnServerEvent.fire(other,"travel",2)
 tick(.2)
 assert(other.Phase=="Train" and p.Phase=="Lobby" and p.TrainArrival)
 stops[1].Board.Triggered.fire(p)
+remote.OnServerEvent.fire(p,"travel",4)
+assert(p.TrainTarget==4 and other.TrainTarget==2)
 assert(p.Phase=="Train" and p.Departure>other.Departure)
 tick(other.Departure+R.travel-now+.05)
 assert(other.World==2 and other.Phase=="Lobby" and not otherRoot.Anchored)

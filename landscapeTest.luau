@@ -73,6 +73,7 @@ for world,course in R.courses do
  for i=1,course.count do assert(arches[i*course.length]) end
  assert(workspace:FindFirstChild(finishes[world],true),course.title)
  local nextWorld=world%#R.courses+1
+ player.TrainTarget=nextWorld
  player.Phase="Train"
  root.Position=r.Vector3.new(course.origin,63,132)
  local before=parts

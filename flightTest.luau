@@ -150,6 +150,7 @@ for world,course in R.courses do
  p.TrainRetreat,p.TrainArrival=nil,now+.4
  frame(.45)
  assert(boarding[world].Enabled and train.pose==parked)
+ p.TrainTarget=world%#R.courses+1
  p.Phase="Train"
  p.Departure=now+R.boarding
  p.TrainArrival=nil

@@ -4,8 +4,7 @@ local A,C,E=r.CFrame.Angles,r.Color3.fromHex,r.Enum
 local ink,white,gold="1D295B","FFFEF8","FFCD50"
 return function(part,neon,new,parent,world)
  local home=world==1
- local nextWorld=world%#R.courses+1
- local tint=R.course(nextWorld).colors[1]
+ local tint=R.course(world).colors[1]
  local span=home and 45 or 30
  for _,k in {-1,1} do
   local x=k*(span+8)/2
@@ -26,7 +25,7 @@ return function(part,neon,new,parent,world)
  local sign=part("Расписание "..world,0,13.2,-119.5,24,5.6,.6,ink,false,A(0,math.pi,0))
  local display=new("SurfaceGui",sign,"Display",{Face=E.NormalId.Back,CanvasSize=r.Vector2.new(960,224),LightInfluence=0})
  local font=r.Font.new("rbxasset://fonts/families/GothamSSm.json",E.FontWeight.Bold,E.FontStyle.Normal)
- for i,text in {string.format("%02d   •   %s",nextWorld,R.course(nextWorld).title),"Почтовый экспресс"} do
+ for i,text in {string.format("%02d   •   %s",world,R.course(world).title),"Почтовый экспресс"} do
   new("TextLabel",display,i==1 and "Line" or "Departure",{Position=r.UDim2.fromScale(.03,(i-1)*.47+.03),
    Size=r.UDim2.fromScale(.94,.44),Text=text,FontFace=font,TextColor3=C(i==1 and tint or white),
    TextScaled=true,BackgroundTransparency=1})

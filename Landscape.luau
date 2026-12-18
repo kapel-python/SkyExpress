@@ -73,7 +73,7 @@ while alive do
  if pos and player:GetAttribute("Loaded") then
   local world=player:GetAttribute("World") or 1
   local origin=world
-  if player:GetAttribute("Phase")=="Train" then world=world%#R.courses+1 end
+  if player:GetAttribute("Phase")=="Train" then world=player:GetAttribute("TrainTarget") or world end
   if not built[world] then
    -- Leave room for the incoming region while retaining the platform
    -- the player can still see. Never cache an entire lap on mobile.

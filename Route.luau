@@ -171,11 +171,11 @@ end
 -- A short pause lets the passenger camera settle before departure.
 R.approach,R.boarding,R.travel=1.15,.75,4
 R.seats={0,-4,4,-8,8}
-function R.shuttle(world,now,departure)
+function R.shuttle(world,now,departure,target)
  local t=math.clamp((now-departure)/R.travel,0,1)
  local u=if t<.5 then 4*t^3 else 1-4*(1-t)^3
  local start=R.course(world).origin
- return start+(R.course(world%#R.courses+1).origin-start)*u
+ return start+(R.course(target or world).origin-start)*u
 end
 function R.platformStatus(now,arrival)
  if arrival==0 then return false,"Подойди к перрону" end

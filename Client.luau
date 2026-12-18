@@ -21,7 +21,8 @@ pcall(function() game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiTyp
 
 local function attr(k) return p:GetAttribute(k) or 0 end
 local function worldIndex() return math.clamp(attr("World"),1,#R.courses) end
-local function nextIndex() return worldIndex()%#R.courses+1 end
+local function nextIndex() return math.min(worldIndex()+1,#R.courses) end
+local function trainTarget() return p:GetAttribute("TrainTarget") or worldIndex() end
 local function nextLocked() return nextIndex()>attr("Cleared")+1 end
 local hours={13.7,15,11,17.6,18.95}
 local function new(kind,parent,t)
@@ -300,6 +301,10 @@ leave.Activated:Connect(requestExit)
 Input.InputBegan:Connect(function(key,used)
  if intro and (key.UserInputType==Enum.UserInputType.MouseButton2 or key.UserInputType==Enum.UserInputType.Touch) then intro=nil end
  if used or attr("CandyTrip")~=0 then return end
+ if attr("ChoosingRoute")==true then
+  if key.KeyCode==Enum.KeyCode.Q then net:FireServer("cancelRoute") end
+  return
+ end
  if key.KeyCode==Enum.KeyCode.E then depart()
  elseif key.KeyCode==Enum.KeyCode.Q then requestExit()
  elseif key.KeyCode==Enum.KeyCode.Z then buy("Speed")
@@ -370,6 +375,49 @@ continueText.Name="ContinueText"
 chevrons(retry,339,7,0)
 retry.Activated:Connect(depart)
 
+-- Private departure board. The dots and rails form a single line on touch screens.
+local routes,routeScale=layer("Routes",350,338)
+routes.AnchorPoint=A(.5,.5)
+routes.Position=UDim2.fromScale(.5,.5)
+routes.ZIndex=8
+routes.Visible=false
+local sheet=rect(routes,0,0,350,338,navy,22)
+outline(sheet,3,mint)
+label(sheet,20,10,260,34,"Куда поедем?",white,23,true)
+local close=rect(sheet,297,6,44,42,blue,14,0,"TextButton")
+close.Text=""
+label(close,0,0,44,42,"×",white,28)
+close.Activated:Connect(function() net:FireServer("cancelRoute") end)
+rect(sheet,34,79,4,212,ice,2)
+local rows={}
+for id,stop in R.courses do
+ local y=55+(id-1)*54
+ local dot=rect(sheet,22,y+9,28,28,C(stop.colors[1]),14)
+ outline(dot,2,white)
+ label(dot,0,0,28,28,tostring(id),white,15)
+ local row=rect(sheet,64,y,270,46,blue,13,0,"TextButton")
+ row.Name="Station"..id
+ row.Text=""
+ label(row,12,0,110,46,stop.title,white,17,true)
+ local status=label(row,124,6,136,34,"",mint,14)
+ rows[id]={row=row,status=status}
+ row.Activated:Connect(function()
+  if routes.Visible and id~=worldIndex() and id<=R.unlocked(attr("Cleared")) then
+   net:FireServer("travel",id)
+  end
+ end)
+end
+local function showRoutes(world)
+ local last=R.unlocked(attr("Cleared"))
+ for id,v in rows do
+  local here=id==world
+  local open=id<=last
+  v.row.BackgroundColor3=if here then C("205C73") elseif open then blue else ink
+  v.row.AutoButtonColor=open and not here
+  v.status.TextColor3=if here then gold elseif open then mint else ice
+  v.status.Text=if here then "Вы здесь" elseif open then "Поехать   →" else "Пройди мир "..(id-1)
+ end
+end
 local compactStart=false
 local function placeCards()
  local mode=phase()
@@ -442,6 +490,7 @@ local function resize()
  signal.Position=UDim2.new(.5,0,0,signalY)
  gs.Scale=math.clamp(math.min((w-114)/272,h/410),.74,1.15)
  placeCards()
+ routeScale.Scale=math.min(1.2,(w-24)/350,(h-22)/338)
  rs.Scale=math.min(1.18,(w-26)/424,math.max(.1,(h-30)/362))
 end
 gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
@@ -579,11 +628,14 @@ local function refresh()
  home.Visible=lobby and world>1 and attr("CandyTrip")==0
  parcel.Visible=loaded and not finished and fragile
  results.Visible=finished
- shadeBG.Visible=finished
+ routes.Visible=lobby and attr("ChoosingRoute")==true and attr("CandyTrip")==0
+ if routes.Visible then showRoutes(world) end
+ shadeBG.Visible=finished or routes.Visible
+ shadeBG.Active=routes.Visible
  if mode=="Train" then
   stripe.BackgroundColor3=gold
   destination.TextColor3=gold
-  destination.Text="Экспресс   •   "..upcoming.title
+  destination.Text="Экспресс   •   "..R.course(trainTarget()).title
  elseif not loaded then
   destination.Text="Небесный экспресс"
   tip.Text="Загружаем профиль…"
@@ -602,7 +654,7 @@ local function refresh()
   if fragile then tip.Text="Донеси груз без падений"
   elseif nextLocked() then tip.Text="Пройди трассу, чтобы открыть «"..upcoming.title.."»"
   elseif final and attr("Cleared")<#R.courses then tip.Text="Награда за финиш — Радужка"
-  else tip.Text="↓ Поезд за спиной  •  "..upcoming.title end
+  else tip.Text="↓ Поезд за спиной  •  Выбери станцию" end
  elseif not finished then
   local tint=C(course.colors[stage])
   stripe.BackgroundColor3=tint
@@ -611,7 +663,7 @@ local function refresh()
   destination.Text=course.names[stage+1].."   •   "..(count>=10 and "Бонус за искры" or count.."/10 искр")
   tip.Text=""
  else
-  continueText.Text=(final and "Вернуться в депо" or "Перейти сейчас")..(shortcuts and "  [E]" or "")
+  continueText.Text="К поезду"..(shortcuts and "  [E]" or "")
   headline.Text=final and "АВРОРА ЗАЖЖЕНА!" or "МАЯК ЗАЖЖЁН!"
   summary.Text="Искры "..sparks.."/"..#course.items.."   •   Бонусы "..attr("Perfect").."/"..course.count.."   •   Падения "..attr("Falls")
   finalTime.Text=clock(attr("EndTime"))
@@ -630,7 +682,7 @@ local function refresh()
    unlock.Text="Все пять миров пройдены!"
   else
    local extra=hat and "Кепка «"..hat.."»  •  " or ""
-   unlock.Text=extra.."Дальше  →  "..upcoming.title
+   unlock.Text=extra.."Открыт рейс  →  "..upcoming.title
   end
  end
 end
@@ -648,7 +700,11 @@ local function face()
  if root and cam then
   local at=root.Position
   intro=if phase()=="Lobby" then 0 else nil
-  cam.CFrame=CFrame.lookAt(at+V(0,5.5,11),at+V(0,1.5,-4))
+  if at.Z>=117 then
+   cam.CFrame=CFrame.lookAt(at+V(0,5,-11),at+V(0,1,5))
+  else
+   cam.CFrame=CFrame.lookAt(at+V(0,5.5,11),at+V(0,1.5,-4))
+  end
  end
 end
 -- A short arrival shot. Give camera control back immediately on movement.
@@ -725,8 +781,8 @@ local function journey(now,cam)
  local speed=math.sin(t*math.pi)
  local fog=math.clamp((speed-.71)/.27,0,1)
  fog=fog*fog*(3-2*fog)
- local dir=if nextIndex()>worldIndex() then 1 else -1
- local x=R.shuttle(worldIndex(),now,departure)
+ local dir=if trainTarget()>worldIndex() then 1 else -1
+ local x=R.shuttle(worldIndex(),now,departure,trainTarget())
  local at=V(x,64,132)
  local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
  -- The anchored server character stays at the platform until arrival.
@@ -745,7 +801,7 @@ local function journey(now,cam)
  end
  if lighting then
   local hour=hours[worldIndex()]
-  lighting.ClockTime=hour+(hours[nextIndex()]-hour)*t*t*(3-2*t)
+  lighting.ClockTime=hour+(hours[trainTarget()]-hour)*t*t*(3-2*t)
  end
  tip.Text=if now<departure then "Отправление через "..math.ceil(departure-now).." с"
   elseif t<.75 then "Сквозь облака   •   "..math.floor(t*100).."%" else "Прибываем на платформу"
@@ -756,7 +812,7 @@ Run:BindToRenderStep("Express",Enum.RenderPriority.Camera.Value+2,function(dt)
  local now=workspace:GetServerTimeNow()
  if lastPhase=="Finished" and attr("AdvanceAt")>0 then
   local left=math.max(0,math.ceil(attr("AdvanceAt")-now))
-  continueText.Text="Перейти сейчас  •  "..left.." с"..(shortcuts and "  [E]" or "")
+  continueText.Text="К поезду  •  "..left.." с"..(shortcuts and "  [E]" or "")
  end
  local start=attr("Start")
  local elapsed=now-start
@@ -786,9 +842,9 @@ Run:BindToRenderStep("Express",Enum.RenderPriority.Camera.Value+2,function(dt)
   local nearTrain=root.Position.Z>106 and math.abs(root.Position.X-course.origin)<13
   if nearTrain then
    local docked,status=R.platformStatus(now,attr("TrainArrival"))
-   destination.Text="Экспресс   •   "..R.course(nextIndex()).title
-   local action=shortcuts and "Удерживай F" or "Удерживай «Сесть в поезд»"
-   tip.Text=if nextLocked() then "Сначала пройди мир «"..course.title.."»"
+   destination.Text="Экспресс   •   "..course.title
+   local action=shortcuts and "Удерживай F" or "Удерживай «Выбрать станцию»"
+   tip.Text=if attr("Cleared")==0 then "Сначала пройди мир «"..course.title.."»"
     elseif docked then action else status
   elseif atPlatform then
    refresh()

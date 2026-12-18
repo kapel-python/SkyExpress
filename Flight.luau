@@ -350,13 +350,13 @@ local function scenery(pos,now,serverTime)
  for world,sign in signs do
   local here=world==math.max(1,attr("World"))
   local docked,label=R.platformStatus(serverTime,here and attr("TrainArrival") or 0)
-  if world<#R.courses and attr("Cleared")<world then
+  if attr("Cleared")==0 then
    label="Сначала заверши рейс • "..R.course(world).title
    docked=false
   end
   if sign.Text~=label then sign.Text=label end
   local prompt=docks[world] and docks[world]:FindFirstChild("Board")
-  if prompt then prompt.Enabled=docked and player:GetAttribute("Phase")=="Lobby" end
+  if prompt then prompt.Enabled=docked and not player:GetAttribute("ChoosingRoute") and player:GetAttribute("Phase")=="Lobby" end
  end
  for j,m in moving do
   if math.abs(m.cf.Position.Z-pos.Z)>290 or math.abs(m.cf.Position.X-pos.X)>350 then continue end
@@ -540,7 +540,7 @@ local function animate(dt)
   local departure=nextPhase=="Train" and attr("Departure") or 0
   local x
   if departure>0 then
-   x=R.shuttle(world,serverTime,departure)
+   x=R.shuttle(world,serverTime,departure,player:GetAttribute("TrainTarget"))
   elseif arrival>0 or retreat>0 then
    local distance=arrival>0 and arrival-serverTime or serverTime-retreat
    local remaining=math.clamp(distance/R.approach,0,1)

@@ -263,7 +263,7 @@ local function run(w,h,export)
  byName.ReturnHome.Activated.fire()
  assert(#requests==7)
  for world,course in R.courses do
-  local id=world%#R.courses+1
+  local id=if world==4 then 2 else world%#R.courses+1
   local target=R.course(id)
   now+=12
   p.TrainArrival=now+R.approach
@@ -271,14 +271,27 @@ local function run(w,h,export)
   root.Position=r.Vector3.new(course.origin,63,122)
   paint()
   assert(byName.WorldName.Text:find(course.title,1,true))
-  assert(byName.Destination.Text:find(target.title,1,true))
+  assert(byName.Destination.Text:find(course.title,1,true))
   assert(byName.Mission.Text=="Поезд прибывает")
   now+=R.approach+.1
   paint()
   assert(byName.Mission.Text:find("Удерживай"))
+  p.ChoosingRoute=true
+  paint()
+  assert(byName.Routes.Visible)
+  local before=#requests
+  byName["Station"..world].Activated.fire()
+  if world==1 then byName.Station5.Activated.fire() end
+  assert(#requests==before)
+  byName["Station"..id].Activated.fire()
+  assert(table.remove(requests)=="travel")
+  p.ChoosingRoute=nil
+  paint()
+  assert(not byName.Routes.Visible)
   root.Position=r.Vector3.new(course.origin,63,75)
   calls.Express(.016)
-  assert(byName.Mission.Text:find(target.title,1,true))
+  assert(byName.Mission.Text:find("Выбери станцию",1,true))
+  p.TrainTarget=id
   p.Phase="Train"
   p.Departure=now+R.boarding
   root.Anchored=true
