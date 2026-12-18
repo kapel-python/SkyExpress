@@ -118,7 +118,7 @@ local function start(walk)
  tick(2.4)
  assert(p.Phase=="Countdown" and p.Sparks==0 and p.Start==deadline)
  tick(.15)
- assert(p.Phase=="Running" and not root.Anchored and h.WalkSpeed==R.speed(p.Speed))
+ assert(p.Phase=="Running" and not root.Anchored and h.WalkSpeed==R.speed(p.Speed,p.World) and h.JumpHeight==R.jump(p.Jump,p.World))
  step(R.course(p.World).origin,3,0)
 end
 
@@ -187,7 +187,7 @@ assert(p.Phase=="Finished" and p.Coins==money and p.Wins==1)
 assert(p.AdvanceAt)
 tick(p.AdvanceAt-now+.05)
 assert(p.World==2 and p.Best==0 and not p.AdvanceAt and root.Position.X==R.course(2).origin)
-assert(p.Station==0 and p.Sparks==0 and p.EndTime==0 and h.WalkSpeed==R.speed(level))
+assert(p.Station==0 and p.Sparks==0 and p.EndTime==0 and h.WalkSpeed==R.speed(level,2))
 assert(p.Phase=="Lobby" and not root.Anchored and p.Falls==0)
 players.PlayerRemoving.fire(p)
 assert(data.pilot_1.Best1800==best)
@@ -345,7 +345,9 @@ assert(not ch[R.candy] and not root.Anchored and (p.CandyTrip or 0)==0)
 players.PlayerRemoving.fire(p)
 tick(.1)
 data.pilot_1.Cleared=1
-data.pilot_1.Jump=R.course(2).level-1
+data.pilot_1.Jump=0
+data.pilot_1.Speed=0
+data.pilot_1.LastWorld=nil
 players.PlayerAdded.fire(p)
 action("home")
 tick(R.approach+R.travel)
@@ -365,17 +367,7 @@ tick(R.travel+.1)
 assert(not p.TrainArrival and not p.TrainRetreat)
 step(0,3,-75)
 train(1)
-step(R.course(2).origin,3,-R.padZ)
-tick(1)
-assert(p.Phase=="Lobby" and events.level==1)
-action("home")
-assert(p.World==1 and p.Best==77 and root.Position.X==0 and root.Position.Z==-R.start)
-while p.Jump<R.max do
- local old=p.Jump
- action("Jump")
- assert(p.Jump>old)
-end
-train(1)
+assert(p.Speed==0 and p.Jump==0 and players.RespawnTime==1)
 for world=2,#R.courses do
  local course=R.course(world)
  assert(p.World==world and p.Best==0 and p.Cleared==world-1 and not p.Backpack[R.candy])
@@ -387,6 +379,18 @@ for world=2,#R.courses do
    local item=course.items[(i-1)*14+j]
    step(course.origin+item.x,item.y,item.d)
    local balance=p.Coins
+   if i==2 and j==2 then
+    local elapsed=now-p.Start
+    players.PlayerRemoving.fire(p)
+    now+=45
+    if world==2 then p.Character=nil end
+    players.PlayerAdded.fire(p)
+    if not p.Character then p.Character=ch p.CharacterAdded.fire(ch) end
+    assert(p.Phase=="Running" and p.World==world and p.Station==1 and root.Position.Z==-183)
+    assert(p.Falls==1 and p.Sparks==16 and p.Perfect==1 and p.SectionSparks==2)
+    assert(math.abs(now-p.Start-elapsed)<.001 and p.Restored:sub(1,16)==string.rep("1",16))
+    assert(p.Speed==0 and p.Jump==0 and h.WalkSpeed==R.speed(0,world))
+   end
    step(course.origin+item.x,item.y,item.d)
    assert(p.Coins==balance)
   end
@@ -399,6 +403,7 @@ for world=2,#R.courses do
  end
  assert(p.Sparks==140 and p.Phase=="Finished" and p.Best>0 and p.Wins==99+world)
  assert(p.Cleared==world and data.pilot_1.Cleared==world)
+ assert(not data.pilot_1.Run and data.pilot_1.LastWorld==math.min(world+1,#R.courses))
  assert((p.Backpack[R.candy]~=nil)==(world==#R.courses))
  tick(R.resultsTime+.1)
  if world==#R.courses then
@@ -408,14 +413,13 @@ for world=2,#R.courses do
  assert(p.World==math.min(world+1,#R.courses) and p.Phase=="Lobby" and p.Sparks==0)
 end
 local auroraBest=p.Best
-train(5)
-assert(p.Best==77)
 players.PlayerRemoving.fire(p)
 p.Backpack={}
 players.PlayerAdded.fire(p)
 assert(p.Cleared==5 and p.Backpack[R.candy] and p.Backpack[R.candy].CanBeDropped==false)
 assert(p.World==5 and p.Best==auroraBest and root.Position.X==R.aurora.origin)
-action("home")
+train(5)
+assert(p.Best==77)
 -- An unrelated tool with the same name must not trigger the reward.
 ch[R.candy]=tool
 tick(.1)
@@ -503,8 +507,19 @@ assert(other.World==2 and other.Phase=="Lobby")
 players.PlayerRemoving.fire(other)
 players.PlayerRemoving.fire(p)
 assert(data.pilot_1.Best==32 and data.pilot_1.Best1800==77 and data.pilot_1.BestAurora==38 and data.pilot_1.BestAurora1800==auroraBest)
-print("On-demand trains, round trips, level gate, Aurora course, reset and records OK")
+print("On-demand trains, round trips, zero-upgrade campaign, checkpoint rejoin, Aurora course, reset and records OK")
 
+-- Revisiting an earlier world must not erase unlocks or force a later spawn.
+players.PlayerAdded.fire(p)
+assert(p.World==1 and p.Cleared==5 and p.Phase=="Lobby" and not p.Restored)
+players.PlayerRemoving.fire(p)
+local previous=data.pilot_1
+p.Backpack={}
+data.pilot_1={Cleared=1,LastWorld=5,Run={World=5,Station=7}}
+players.PlayerAdded.fire(p)
+assert(p.World==2 and p.Phase=="Lobby" and p.Station==0 and not p.Backpack[R.candy])
+players.PlayerRemoving.fire(p)
+data.pilot_1=previous
 -- Start without station props and simulate a read taking longer than the deadline.
 workspace.FindFirstChild=function() return nil end
 luau.load(source,{environment=env})()

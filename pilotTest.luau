@@ -12,9 +12,12 @@ end
 assert(#R.courses==5 and R.course(1)==R and R.course(5)==R.aurora)
 local longest=0
 for world,course in R.courses do
-local level=course.level
+local level=course.base
 assert(R.course(world)==course and level==4*(world-1) and course.origin==1080*(world-1))
-assert(R.qualified(level,level,world) and not R.qualified(level-1,R.max,world) and not R.qualified(R.max,level-1,world))
+assert(R.unlocked(world-1)==world)
+for n=1,R.max do
+ assert(R.speed(n,world)>R.speed(n-1,world) and R.jump(n,world)>R.jump(n-1,world))
+end
 local maxGap=0
 assert(#course.stages==course.count and #course.names==course.count+1 and #course.missions==course.count)
 assert(#course.items==14*course.count and #course.boosts==2*course.count)
@@ -61,10 +64,10 @@ for i,stage in course.stages do
   end
   -- Ballistic clearance for each obstacle, not a timed playthrough.
   -- Faster couriers can release forward input in midair to land sooner.
-  for speed=level,R.max do
-   for jump=level,R.max do
+  for speed=0,R.max do
+   for jump=0,R.max do
     for _,extra in {0,6} do
-     local v,h=R.speed(speed)+extra,R.jump(jump)
+     local v,h=R.speed(speed,world)+extra,R.jump(jump,world)
      if b.gap then
       local reach=range(v,h,decks[section].y-from.y)
       -- Include a stud at each edge, even for an unupgraded courier.

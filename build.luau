@@ -10,6 +10,7 @@ local function new(kind,parent,name,props)
  return o
 end
 local game=r.Instance.new("DataModel")
+game:GetService("Players").RespawnTime=1
 local w=game:GetService("Workspace")
 w.Gravity=R.gravity
 w.FallenPartsDestroyHeight=-42

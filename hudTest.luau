@@ -301,7 +301,7 @@ local function run(w,h,export)
   if id==#R.courses then assert(services.Lighting.ClockTime==18.95) end
   assert(byName.Home.Visible==(id>1))
   if id>1 then
-   assert(byName.Destination.Text:find("ур. "..target.level,1,true))
+   assert(byName.Destination.Text:find("стрелки") and not byName.Mission.Text:find("навык"))
    p.CandyTrip=-1
    paint()
    key("E") key("Z") key("X")
@@ -312,7 +312,7 @@ local function run(w,h,export)
    byName.ReturnHome.Activated.fire()
    assert(requests[#requests]=="home")
   end
-  p.Speed=target.level p.Jump=target.level
+  p.Speed=0 p.Jump=0
   p.Phase="Running" p.Station=4 p.Start=now
   paint()
   assert(byName.Destination.Text:find(target.names[6],1,true))

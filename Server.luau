@@ -1,4 +1,5 @@
 local Players=game:GetService("Players")
+Players.RespawnTime=1
 local Rep=game:GetService("ReplicatedStorage")
 local Run=game:GetService("RunService")
 local R=require(Rep:WaitForChild("Route"))
@@ -49,7 +50,7 @@ local function send(p,kind,...)
  event:FireClient(p,kind,...)
 end
 local function update(p,s)
- for _,key in {"World","Cleared","Departure","Phase","Fragile","Falls","Coins","Speed","Jump","Wins","Best","Station","Sparks","Start","AdvanceAt","Boost","EndTime","Bonus","Earned","Streak","Perfect","PB","SectionSparks"} do
+ for _,key in {"World","Cleared","Restored","Departure","Phase","Fragile","Falls","Coins","Speed","Jump","Wins","Best","Station","Sparks","Start","AdvanceAt","Boost","EndTime","Bonus","Earned","Streak","Perfect","PB","SectionSparks"} do
   p:SetAttribute(key,s[key])
  end
  p.leaderstats["Доставки"].Value=s.Wins
@@ -60,10 +61,10 @@ local function apply(p,s)
  if not h then return end
  h.UseJumpPower=false
  h.AutoJumpEnabled=false
- h.JumpHeight=s.Phase=="Train" and 0 or R.jump(s.Jump)
+ h.JumpHeight=s.Phase=="Train" and 0 or R.jump(s.Jump,s.World)
  local root=p.Character:FindFirstChild("HumanoidRootPart")
  if root then root.Anchored=immobilized(s) end
- h.WalkSpeed=immobilized(s) and 0 or R.speed(s.Speed)+(s.Boost>workspace:GetServerTimeNow() and 6 or 0)
+ h.WalkSpeed=immobilized(s) and 0 or R.speed(s.Speed,s.World)+(s.Boost>workspace:GetServerTimeNow() and 6 or 0)
 end
 local function reset(s)
  s.Phase="Lobby"
@@ -83,6 +84,7 @@ local function reset(s)
  s.SectionSparks=0
  s.PB=false
  s.previous=0
+ s.Restored=nil
  s.got={}
  s.pads={}
 end
@@ -139,6 +141,40 @@ local function pay(s,amount)
  s.Coins+=amount
  s.Earned+=amount
 end
+-- Keep the pickup ledger in the same atomic save as coins. No client
+-- position or object references are persisted, only the last safe station.
+local function pack(flags,count)
+ local bits=table.create(count)
+ for i=1,count do bits[i]=flags[i] and "1" or "0" end
+ return table.concat(bits)
+end
+local function validIndex(n,lo,hi)
+ return type(n)=="number" and n%1==0 and n>=lo and n<=hi
+end
+local function validBits(bits,size)
+ return type(bits)=="string" and #bits==size and not bits:find("[^01]")
+end
+local function resume(s,run)
+ local course=R.course(s.World)
+ if type(run)~="table" or run.World~=s.World or not validIndex(run.Station,0,course.count-1)
+  or not validBits(run.Got,#course.items) or not validBits(run.Pads,#course.boosts)
+  or not validIndex(run.Perfect,0,run.Station) or not validIndex(run.Falls,0,1e9)
+  or not validIndex(run.Earned,0,1e9) or type(run.Elapsed)~="number"
+  or not (run.Elapsed>=0 and run.Elapsed<math.huge) then return end
+ s.Station,s.Falls,s.Earned,s.Perfect=run.Station,run.Falls,run.Earned,run.Perfect
+ s.Fragile=run.Fragile==true and s.Falls==0 and s.World==1
+ s.Restored=run.Got
+ for j=1,#course.items do
+  if run.Got:sub(j,j)=="1" then
+   s.got[j]=true
+   s.Sparks+=1
+   if j>s.Station*14 then s.SectionSparks+=1 end
+  end
+ end
+ for j=1,#course.boosts do s.pads[j]=run.Pads:sub(j,j)=="1" end
+ s.Phase="Running"
+ s.Start=workspace:GetServerTimeNow()-run.Elapsed
+end
 local pending=0
 local function save(p,s)
  if not s.persist then return end
@@ -148,6 +184,13 @@ local function save(p,s)
  local record={Coins=s.Coins,Speed=s.Speed,Jump=s.Jump,Best=s.legacyBest,BestAurora=s.BestAurora,
   Cleared=s.Cleared,Wins=s.Wins,Stamp=DateTime.now().UnixTimestampMillis}
  for _,key in records do record[key]=s[key] end
+ record.LastWorld=s.Phase=="Finished" and math.min(s.World+1,#R.courses) or s.World
+ if s.Phase=="Running" then
+  local course=R.course(s.World)
+  record.Run={World=s.World,Station=s.Station,Falls=s.Falls,Fragile=s.Fragile,
+   Earned=s.Earned,Perfect=s.Perfect,Elapsed=math.max(0,workspace:GetServerTimeNow()-s.Start),
+   Got=pack(s.got,#course.items),Pads=pack(s.pads,#course.boosts)}
+ end
  local ok=false
  for i=1,3 do
   local committed
@@ -219,7 +262,17 @@ local function join(p)
   local root=ch:WaitForChild("HumanoidRootPart",10)
   local h=ch:WaitForChild("Humanoid",10)
   if root and h and ch==p.Character and sessions[p]==s then
-   if s.ready then recover(p,s) grantCandy(p,s) else h.WalkSpeed=0 end
+   if s.ready then
+    if s.awaitingCharacter then
+     s.awaitingCharacter=nil
+     move(p,s)
+    else
+     recover(p,s)
+    end
+    grantCandy(p,s)
+   else
+    h.WalkSpeed=0
+   end
   end
  end
  p.CharacterAdded:Connect(spawn)
@@ -236,14 +289,17 @@ local function join(p)
    s.Cleared=data.Cleared or 0
    for _,key in records do s[key]=data[key] or 0 end
    s.BestAurora=data.BestAurora or 0
-   s.World=math.min(s.Cleared+1,#R.courses)
+   local unlocked=R.unlocked(s.Cleared)
+   s.World=validIndex(data.LastWorld,1,unlocked) and data.LastWorld or unlocked
+   resume(s,data.Run)
    s.Best=s[records[s.World]]
   end
   s.persist=ok
   p:SetAttribute("NoSave",not ok)
   s.ready=true
+  s.awaitingCharacter=not (p.Character and p.Character:FindFirstChild("HumanoidRootPart") and p.Character:FindFirstChildOfClass("Humanoid"))
   update(p,s)
-  move(p,s)
+  if not s.awaitingCharacter then move(p,s) end
   grantCandy(p,s)
   p:SetAttribute("Loaded",true)
   showRecords()
@@ -281,11 +337,7 @@ task.spawn(function()
  end
 end)
 local function beginRun(p,s)
- if s.World>s.Cleared+1 then send(p,"locked") return end
- if not R.qualified(s.Speed,s.Jump,s.World) then
-  send(p,"level")
-  return
- end
+ if s.World>R.unlocked(s.Cleared) then send(p,"locked") return end
  s.Phase="Countdown"
  s.Start=workspace:GetServerTimeNow()+3
  move(p,s)
@@ -314,7 +366,7 @@ event.OnServerEvent:Connect(function(p,action)
   if not h or h.Health<=0 or not p.Character:FindFirstChild("HumanoidRootPart") then return end
   beginRun(p,s)
  elseif action=="home" and s.World>1 and s.Phase=="Lobby" then
-  s.World=R.returnWorld(s.Speed,s.Jump,s.World)
+  s.World=1
   disembark(p,s,false)
  elseif action=="Speed" or action=="Jump" then
   if immobilized(s) then return end
@@ -323,7 +375,6 @@ event.OnServerEvent:Connect(function(p,action)
   if cost>s.Coins then send(p,"need",cost-s.Coins) return end
   s.Coins-=cost
   s[action]+=1
-  if s.onPad and R.qualified(s.Speed,s.Jump,s.World) then s.onPad=false end
   apply(p,s)
   update(p,s)
   send(p,"bought",action,s[action])
@@ -340,7 +391,7 @@ local function tickPlayer(p,s,now,dt)
  local ch=p.Character
  local h=ch and ch:FindFirstChildOfClass("Humanoid")
  local root=ch and ch:FindFirstChild("HumanoidRootPart")
- if not root or not h then return end
+ if s.awaitingCharacter or not root or not h then return end
  if h.Health<=0 then
   if s.trip then root.Anchored=false clearTrip(p,s) end
   return
@@ -364,7 +415,7 @@ local function tickPlayer(p,s,now,dt)
    if now>=s.trip+R.swallow then
     landOnIsland(ch,root)
     root.Anchored=false
-    h.WalkSpeed=R.speed(s.Speed)
+    h.WalkSpeed=R.speed(s.Speed,s.World)
     s.trip=-1
     p:SetAttribute("CandyTrip",-1)
    end
@@ -590,7 +641,7 @@ for world in R.courses do
   local h=ch and ch:FindFirstChildOfClass("Humanoid")
   if not root or not h or h.Health<=0 or (root.Position-dock.Position).Magnitude>9 then return end
   local now=workspace:GetServerTimeNow()
-  if destination>s.Cleared+1 then send(p,"locked") return end
+  if destination>R.unlocked(s.Cleared) then send(p,"locked") return end
   if s.platformWorld~=world or not s.arrival or now<s.arrival then return end
   s.Departure=now+R.boarding
   s.Phase="Train"

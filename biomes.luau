@@ -53,7 +53,7 @@ return function(g,world,depot,sky,aurora)
    end
   end
   part("Шлагбаум",0,1.6,-41,32,3.2,1,ink,true)
-  g.sign(0,1.8,-42,24,2.7,"СКОРОСТЬ И ПРЫЖОК   •   "..course.level.."+",gold)
+  g.sign(0,1.8,-42,24,2.7,"СТАРТ  •  ИДИ ПО СТРЕЛКАМ",gold)
   g.sign(0,13,-43,27,4,course.title.."   •   "..finish.." м",white)
   g.wings(0,17,-43,1)
   pillar(0,.08,-75,6,.1,tint)

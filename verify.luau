@@ -3,11 +3,12 @@ local fs=require("@lune/fs")
 local game=r.deserializePlace(fs.readFile("SkyExpress.rbxl"))
 local w=game:GetService("Workspace")
 local R=require("./Route")
+assert(game:GetService("Players").RespawnTime==1)
 assert(w.Gravity==R.gravity and not w.StreamingEnabled)
 -- Stay below the known-good v26 join footprint even with five courses.
 assert(#game:GetDescendants()<=4280, "Too many instances in the join snapshot")
 
--- All perfect runs must fund both skills without repeat runs or fragile cargo.
+-- Perfect runs can still fund optional upgrades without repeating courses.
 local balance=0
 for world,course in R.courses do
  local earned=R.finishBonus(world,0)
@@ -21,9 +22,8 @@ for world,course in R.courses do
  if world==1 then assert(earned<3000 and earned>620) end
  local nextCourse=R.course(world+1)
  if nextCourse then
-  for level=course.level,nextCourse.level-1 do balance-=2*R.cost(level) end
-  assert(balance>=0,"unfunded skill gate")
-  assert(R.returnWorld(course.level,course.level,world+1)==world)
+  for level=course.base,nextCourse.base-1 do balance-=2*R.cost(level) end
+  assert(balance>=0,"upgrade budget")
  end
 end
 

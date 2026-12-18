@@ -61,7 +61,7 @@ local ink,white,ice,mint,pink,gold="201C53","F3FAFF","71CEFF","58FFD9","FF92D6",
   star(k*14,15,-43,1.6,gold)
  end
  part("Шлагбаум",0,1.6,-41,32,3.2,1,ink,true)
- sign(0,1.8,-42,24,2.7,"СКОРОСТЬ И ПРЫЖОК   •   "..R.aurora.level.."+",gold)
+ sign(0,1.8,-42,24,2.7,"СТАРТ  •  ИДИ ПО СТРЕЛКАМ",gold)
  sign(0,13,-43,27,4,"АВРОРА   •   "..R.aurora.count*R.length.." м",white)
  wings(0,17,-43,1)
  for j=1,8 do

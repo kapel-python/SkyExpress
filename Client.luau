@@ -253,8 +253,8 @@ local home,hs=layer("Home",118,40)
 local returnHome=rect(home,0,0,118,40,navy,14,0,"TextButton")
 returnHome.Name="ReturnHome"
 press(returnHome)
-local homeText=label(returnHome,4,1,110,23,"На Землю",mint,15)
-local homeHint=label(returnHome,4,23,110,14,"Вернуться в мир 1",ice,11)
+label(returnHome,4,1,110,23,"На Землю",mint,15)
+label(returnHome,4,23,110,14,"Вернуться в мир 1",ice,11)
 returnHome.Activated:Connect(function()
  if phase()=="Lobby" and worldIndex()>1 and attr("CandyTrip")==0 then net:FireServer("home") end
 end)
@@ -596,17 +596,10 @@ local function refresh()
   end
   capLobby(wins)
   record.Text=attr("Best")>0 and "Рекорд  "..clock(attr("Best")) or "Рекорда пока нет"
-  local ready=R.qualified(attr("Speed"),attr("Jump"),world)
-  local back=R.returnWorld(attr("Speed"),attr("Jump"),world)
-  homeText.Text=ready and "На Землю" or "За монетами"
-  homeHint.Text="← "..R.course(back).title
-  local color=ready and mint or gold
-  stripe.BackgroundColor3=color
-  destination.TextColor3=color
-  destination.Text=ready and (shortcuts and "Иди на стрелки или нажми E" or "Иди на светящиеся стрелки") or "Скорость и прыжок  •  ур. "..course.level.."+"
-  if not ready and not itinerary.Visible then departures.Text="Оба навыка • ур. "..course.level.."+" end
+  stripe.BackgroundColor3=mint
+  destination.TextColor3=mint
+  destination.Text=shortcuts and "Иди на стрелки или нажми E" or "Иди на светящиеся стрелки"
   if fragile then tip.Text="Донеси груз без падений"
-  elseif not ready then tip.Text="Улучши навыки или нажми «За монетами»"
   elseif nextLocked() then tip.Text="Пройди трассу, чтобы открыть «"..upcoming.title.."»"
   elseif final and attr("Cleared")<#R.courses then tip.Text="Награда за финиш — Радужка"
   else tip.Text="↓ Поезд за спиной  •  "..upcoming.title end
@@ -677,7 +670,6 @@ end)
 local brokenUntil=0
 net.OnClientEvent:Connect(function(kind,a,b,c)
  if kind=="face" then task.defer(face)
- elseif kind=="level" then notice("Оба навыка до ур. "..course.level,gold)
  elseif kind=="locked" then notice("Сначала пройди мир "..worldIndex(),gold)
  elseif kind=="fragile" then
   sound(1.37)

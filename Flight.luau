@@ -142,18 +142,22 @@ local function release(coin)
  table.insert(coin.pool,coin.m)
  coin.m=nil
 end
+local restored
 local function loadCourse()
  local nextCourse=R.course(player:GetAttribute("World") or 1)
- if course==nextCourse then return end
+ local mask=player:GetAttribute("Restored") or ""
+ if course==nextCourse and restored==mask then return end
+ restored=mask
  for _,coin in coins do release(coin) end
  table.clear(coins)
  course=nextCourse
  for j,item in course.items do
-  coins[j]={at=V(course.origin+item.x,60+item.y,-item.d),got=false,pool=item.high and pool.high or pool.normal}
+  coins[j]={at=V(course.origin+item.x,60+item.y,-item.d),got=mask:sub(j,j)=="1",pool=item.high and pool.high or pool.normal}
  end
 end
 loadCourse()
 player:GetAttributeChangedSignal("World"):Connect(loadCourse)
+player:GetAttributeChangedSignal("Restored"):Connect(loadCourse)
 local function pickups(pos,now,show)
  for j,coin in coins do
   if show and not coin.got and math.abs(pos.Z-coin.at.Z)<162 then

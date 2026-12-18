@@ -10,8 +10,14 @@ local R = {
   "Прыгай, когда барьер внизу","Прыгай с пня на пень","Целься в центр колец","Барьер и пять разрывов"}
 }
 function R.cost(n) return 20+15*n+10*n*n end
-function R.speed(n) return 17+.75*n end
-function R.jump(n) return 5.5+.225*n end
+-- Every world supplies enough momentum for its longest mandatory jump.
+-- Each purchased level still increases performance up to the same cap.
+local function effective(n,world)
+ local base=R.course(world or 1).base
+ return base+(R.max-base)*n/R.max
+end
+function R.speed(n,world) return 17+.75*effective(n,world) end
+function R.jump(n,world) return 5.5+.225*effective(n,world) end
 local milestones={[5]=5,[25]=20,[50]=45}
 function R.milestone(n) return milestones[n] or 0 end
 function R.combo(streak) return math.min(streak/2,15) end
@@ -129,7 +135,7 @@ R.aurora={
 R.courses={R,R.sky,R.tide,R.volcano,R.aurora}
 for world,course in R.courses do
  course.origin=(world-1)*1080
- course.level=(world-1)*4
+ course.base=(world-1)*4
  course.count=R.count
  course.items,course.boosts={},{}
  -- Scale station pay with the cost of the next pair of upgrades.
@@ -137,17 +143,8 @@ for world,course in R.courses do
  course.reward=function(i) return (12+10*i)*scale end
 end
 function R.course(world) return R.courses[world] end
-function R.qualified(speed,jumpLevel,world)
- return math.min(speed,jumpLevel)>=R.course(world).level
-end
-
-function R.returnWorld(speed,jumpLevel,world)
- if R.qualified(speed,jumpLevel,world) then return 1 end
- -- A player short of coins can replay the hardest available course.
- for i=world-1,1,-1 do
-  if R.qualified(speed,jumpLevel,i) then return i end
- end
- return 1
+function R.unlocked(cleared)
+ return math.min(cleared+1,#R.courses)
 end
 
 -- Look up a moving barrier by its original position. All cycle lengths
@@ -204,7 +201,7 @@ for world,course in R.courses do
     floor=deck(at+obstacle.gap/2,obstacle.x,obstacle.width,obstacle.y)
     table.insert(stage.decks,floor)
    end
-   table.insert(points,{at=at,x=x,y=y+(R.jump(course.level)+2),high=not obstacle.lane})
+   table.insert(points,{at=at,x=x,y=y+(R.jump(0,world)+2),high=not obstacle.lane})
   end
   table.insert(points,{at=R.length,x=0})
   local nextPoint,section=2,1
