@@ -88,7 +88,6 @@ local function clearTrip(p,s)
  if s.trip then
   s.trip=nil
   p:SetAttribute("CandyTrip",0)
-  s.cooldown=workspace:GetServerTimeNow()+2
  end
 end
 local function move(p,s,depth)
@@ -310,7 +309,7 @@ local function tickPlayer(p,s,now,dt)
  if tool and tool:IsA("Tool") then
   h:UnequipTools()
   if s.trip==-1 then move(p,s) return end
-  if not s.trip and not immobilized(s) and not root.Anchored and now>=(s.cooldown or 0)
+  if not s.trip and not immobilized(s) and not root.Anchored
     and root.Position.Y>=60 and root.Position.Y<90 and math.abs(root.Position.X-R.course(s.World).origin)<48 then
    s.trip=now
    root.Anchored=true

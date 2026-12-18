@@ -399,6 +399,7 @@ local function leaveIsland()
 end
 local scene
 local interrupted=false
+local lastTrip=0
 local removal=player.CharacterRemoving:Connect(function()
  interrupted=attr("CandyTrip")~=0
  if scene then scene.stop() scene=nil end
@@ -406,6 +407,12 @@ local removal=player.CharacterRemoving:Connect(function()
 end)
 local function animate(dt)
  local state=attr("CandyTrip")
+ -- A fast return and re-entry can replicate without an intermediate zero.
+ if state>0 and state~=lastTrip then
+  if scene then scene.stop() scene=nil petPos=nil end
+  interrupted=false
+ end
+ lastTrip=state
  if state==0 then interrupted=false end
  local activeRoot,human=getRoot()
  if state~=0 and not interrupted and not scene and activeRoot and human and human.Health>0 then

@@ -67,7 +67,12 @@ local env={game={GetService=function(_,k)return services[k]end},task={spawn=func
 for _,k in {"Vector3","Color3","Enum","CFrame","NumberSequence","ColorSequence"} do env[k]=r[k] end
 local aurora=luau.load(fs.readFile("CandyScene.luau"),{environment=env})()
 local wait=rep.WaitForChild
-rep.WaitForChild=function(self,k) return k=="CandyScene" and aurora or wait(self,k) end
+local created,stopped=0,0
+local function mockScene()
+ created+=1
+ return {step=function()return true end,stop=function() stopped+=1 end}
+end
+rep.WaitForChild=function(self,k) return k=="CandyScene" and mockScene or wait(self,k) end
 luau.load(fs.readFile("Flight.luau"),{environment=env})()
 local function frame(dt)
  now+=dt
@@ -153,6 +158,11 @@ for _,o in objects do
  if o.Name=="Искра" and o.PrimaryPart and o.Parent then assert(o.pose.Position.X>1000) end
 end
 assert(countCoins(true)>0)
+for _,state in {100,100,-1,105,105,-1,0} do
+ p.CandyTrip=state
+ frame(.06)
+end
+assert(created==2 and stopped==2,"A quick second trip needs its own scene")
 local replacement=table.clone(ch)
 replacement.Humanoid={Health=100}
 replacement.HumanoidRootPart={Position=V(1080,63,75)}

@@ -248,9 +248,18 @@ local function candyTrip(world,fall)
  assert(p.Coins==coins and p.World==world and p.CandyTrip==-1)
  step(R.islandX,fall and -9 or 3,fall and 0 or 15)
  assert(p.CandyTrip==0 and root.Position.X==R.course(world).origin and root.Position.Z==-R.start)
+ -- Use it on the very next heartbeat, then return using the item itself.
  ch[R.candy]=tool
- tick(.1)
- assert(not root.Anchored and not ch[R.candy])
+ tick(.06)
+ assert(root.Anchored and p.CandyTrip==now and not ch[R.candy],"First tap after return was lost")
+ local started=p.CandyTrip
+ ch[R.candy]=tool
+ tick(.06)
+ assert(p.CandyTrip==started and not ch[R.candy])
+ tick(R.swallow)
+ ch[R.candy]=tool
+ tick(.06)
+ assert(p.CandyTrip==0 and not root.Anchored and not ch[R.candy])
 end
 local A=R.aurora
 local function train(world)
@@ -287,7 +296,6 @@ stops[1].Board.Triggered.fire(p)
 assert(events.waitTrain and p.Phase=="Lobby")
 step(0,3,-75)
 candyTrip(1,false)
-tick(3)
 ch[R.candy]=tool
 tick(.1)
 action("leaveClouds")
@@ -303,10 +311,16 @@ tick(.1)
 tick(R.swallow)
 action("leaveClouds")
 assert(not root.Anchored and p.CandyTrip==0 and root.Position.Z==-R.start and h.WalkSpeed>0)
+ch[R.candy]=tool
+tick(.06)
+assert(p.CandyTrip==now and root.Anchored)
+tick(R.swallow)
+action("leaveClouds")
+assert(p.CandyTrip==0 and not root.Anchored)
 print("Candy reset, re-entry and island return button OK")
 train(1)
 candyTrip(2,true)
-print("Candy, locked actions, island exit, fall, cooldown and both terminals OK")
+print("Candy, locked actions, island exit, fall, immediate reuse and both terminals OK")
 assert(p.Best==0)
 action("start")
 assert(p.Phase=="Lobby" and events.level==1)
