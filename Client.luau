@@ -380,11 +380,22 @@ retry.Activated:Connect(depart)
 
 local compactStart=false
 local function placeCards()
- local lobby=phase()=="Lobby"
- -- Keep the bottom 84 px clear for the Roblox backpack. On narrow phones lift both panels above the jump and movement buttons.
+ local mode=phase()
+ local lobby=mode=="Lobby"
+ local race=mode=="Running" or mode=="Countdown"
+ local width,height=if race then 228 else 272,if race then 30 else 51
+ itinerary.Size=U(width,height)
+ board.Size=itinerary.Size
+ stripe.Position=U(9,race and 6 or 10)
+ stripe.Size=U(4,race and 18 or 31)
+ destination.Position=U(19,race and 4 or 3)
+ destination.Size=U(width-30,22)
+ tip.Visible=not race
+ -- Only players with the unlocked tool need space for a hotbar during a run.
  local area=gui.AbsoluteSize
  local margin=math.min(area.X,area.Y)>500 and 170 or 100
- local inset=if Input.TouchEnabled and area.X<272*gs.Scale+2*margin then margin+4 else 84
+ local inset=if race and attr("Cleared")<#R.courses then 12 else 84
+ if Input.TouchEnabled and area.X<width*gs.Scale+2*margin then inset=margin+4 end
  itinerary.Visible=phase()~="Finished" and not (area.Y<304 and lobby)
  dispatch.Position=UDim2.new(.5,0,1,-inset)
  itinerary.Position=UDim2.new(.5,0,1,-inset-(lobby and 10+46*ds.Scale or 0))
@@ -487,7 +498,7 @@ local function moneyText(n)
  if n%10>=2 and n%10<=4 then return n.." монеты" end
  return n.." монет"
 end
-local lastPhase,lastStage,lastWorld
+local lastPhase,lastStage,lastWorld,lastCleared
 local seenPrize=false
 local welcomed=false
 local bumpNumber=bounce(number)
@@ -535,6 +546,8 @@ local function refresh()
  local stage=math.min(i+1,course.count)
  local changed=lastPhase~=mode
  if not finished then seenPrize=false end
+ if not changed and lastWorld==world and lastCleared~=attr("Cleared") then placeCards() end
+ lastCleared=attr("Cleared")
  if changed or lastWorld~=world then
   disarm()
   signal.Visible=false
@@ -599,7 +612,7 @@ local function refresh()
   destination.TextColor3=tint
   local count=attr("SectionSparks")
   destination.Text=course.names[stage+1].."   •   "..(count>=10 and "Бонус за искры" or count.."/10 искр")
-  tip.Text=course.missions[stage]
+  tip.Text=""
  else
   headline.Text=final and "АВРОРА ЗАЖЖЕНА!" or "МАЯК ЗАЖЖЁН!"
   summary.Text="Искры "..sparks.."/"..#course.items.."   •   Бонусы "..attr("Perfect").."/"..course.count.."   •   Падения "..attr("Falls")

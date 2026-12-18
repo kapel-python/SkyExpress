@@ -114,7 +114,16 @@ local function run(w,h,export)
    if not byName[n].Visible then continue end
    local l,t,x,b=bounds(n)
    assert(l>=0 and t>=0 and x<=w and b<=h,n.." offscreen")
-   if n=="Dispatch" or n=="Itinerary" then assert(b<=h-84,"HUD overlaps backpack") end
+   if n=="Itinerary" and (p.Phase=="Running" or p.Phase=="Countdown") then
+    assert(not byName.Mission.Visible and byName.Mission.Text=="" and b-t<=35)
+    if (p.Cleared or 0)>=#R.courses then
+     assert(b<=h-84,"HUD overlaps backpack")
+    elseif w>=568 and w>h then
+     assert(math.abs(b-h+12)<.01,"stage card too high")
+    end
+   elseif n=="Dispatch" or n=="Itinerary" then
+    assert(b<=h-84 and byName.Mission.Visible,"lobby or train card")
+   end
    if input.TouchEnabled and (n=="Dispatch" or n=="Itinerary") then
     local margin=math.min(w,h)>500 and 170 or 100
     assert(b<=h-margin or l>=margin and x<=w-margin,"HUD touches mobile controls")
@@ -181,10 +190,19 @@ local function run(w,h,export)
  root.Position=r.Vector3.new(0,63,-369)
  paint()
  assert(not byName.Signal.Visible and byName.Leave.Visible)
- assert(byName.Timer.Text=="00:25.82" and byName.Mission.Text==R.missions[3])
+ assert(byName.Timer.Text=="00:25.82" and byName.Destination.Text:find(R.names[4],1,true))
  assert(hum.MoveDirection.Magnitude==0 and not hum.Jump)
  layout()
  save("")
+ p.Station=6 p.SectionSparks=9
+ paint()
+ assert(byName.Destination.Text=="Сосны   •   9/10 искр")
+ layout()
+ p.Cleared=5
+ paint()
+ layout()
+ p.Cleared=0 p.Station=2 p.SectionSparks=0
+ paint()
  p.Fragile=false
  paint()
  remote.OnClientEvent.fire("broken")
@@ -277,7 +295,7 @@ local function run(w,h,export)
   p.Speed=target.level p.Jump=target.level
   p.Phase="Running" p.Station=4 p.Start=now
   paint()
-  assert(byName.Mission.Text==target.missions[5])
+  assert(byName.Destination.Text:find(target.names[6],1,true))
   layout()
   p.Phase="Finished" p.Sparks=70 p.Station=target.count p.EndTime=40
   paint()
@@ -293,7 +311,7 @@ local function run(w,h,export)
   end
  end
 end
-for _,size in {{1280,720},{844,390},{917,413},{640,315},{667,320},{1024,461},{430,880},{768,1024},{320,480},{375,720},{320,515},{568,270},{480,640},{540,865},{1920,1080}} do
+for _,size in {{2048,921},{1280,720},{844,390},{917,413},{640,315},{667,320},{1024,461},{430,880},{768,1024},{320,480},{375,720},{320,515},{568,270},{480,640},{540,865},{1920,1080}} do
  run(size[1],size[2],require("@lune/process").args[1]=="export")
 end
 print("HUD layouts, keyboard, touch, lobby, countdown, manual race, fragile cargo, 5 train legs, home, prize, finish + replay OK")
