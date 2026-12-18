@@ -122,6 +122,14 @@ for j,d in course.boosts do
  local x=course.boostX(j)
  part("Разгон",x,.04,d,8,.08,10,"1D295B")
 end
+-- A walk-in start line, visible before the client builds the scenery.
+part("Стартовая зона",0,.13,-R.padZ,R.padWidth,.12,10,"086F72")
+for _,side in {-1,1} do
+ neon(side*(R.padWidth/2-.14),.22,-R.padZ,.28,.1,10,mint)
+ for j=-1,1 do
+  neon(side*1.8,.22,-R.padZ+j*2.8,4.3,.1,.72,mint,A(0,-side*.56,0))
+ end
+end
 platform(part,neon,new,parent,world)
 require("./biomes")(g,world,require("./depot"),require("./scenery"),require("./aurora"))
 end

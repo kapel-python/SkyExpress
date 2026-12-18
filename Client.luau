@@ -234,14 +234,6 @@ local record=label(best,5,1,116,29,"",white,13)
 record.Name="Record"
 
 -- Keep the central view and the two touch-control corners free.
-local dispatch,ds=layer("Dispatch",174,46)
-dispatch.AnchorPoint=A(.5,1)
-local boarding=rect(dispatch,0,0,174,46)
-local launch=tile(boarding,0,0,174,46,C("94FFDA"),C("18DEAC"),true)
-launch.Name="Start"
-label(launch,9,2,120,42,shortcuts and "На старт [E]" or "На старт",ink,18)
-chevrons(launch,133,8,0)
-
 local itinerary,gs=layer("Itinerary",272,51)
 itinerary.AnchorPoint=A(.5,1)
 local board=panel(itinerary,272,51,14)
@@ -261,8 +253,8 @@ local home,hs=layer("Home",118,40)
 local returnHome=rect(home,0,0,118,40,navy,14,0,"TextButton")
 returnHome.Name="ReturnHome"
 press(returnHome)
-label(returnHome,4,1,110,23,"На Землю",mint,15)
-label(returnHome,4,23,110,14,"Вернуться в мир 1",ice,11)
+local homeText=label(returnHome,4,1,110,23,"На Землю",mint,15)
+local homeHint=label(returnHome,4,23,110,14,"Вернуться в мир 1",ice,11)
 returnHome.Activated:Connect(function()
  if phase()=="Lobby" and worldIndex()>1 and attr("CandyTrip")==0 then net:FireServer("home") end
 end)
@@ -304,7 +296,6 @@ local function requestExit()
  end
 end
 disarm()
-launch.Activated:Connect(depart)
 leave.Activated:Connect(requestExit)
 Input.InputBegan:Connect(function(key,used)
  if intro and (key.UserInputType==Enum.UserInputType.MouseButton2 or key.UserInputType==Enum.UserInputType.Touch) then intro=nil end
@@ -374,7 +365,8 @@ local unlock=label(card,78,250,326,42,"",ink,17)
 unlock.Name="Unlock"
 local retry=tile(card,20,300,384,44,C("9AFFDB"),C("16E49C"),true)
 retry.Name="FinishButton"
-label(retry,9,1,341,42,shortcuts and "Вернуться в депо  [E]" or "Вернуться в депо",ink,21)
+local continueText=label(retry,9,1,341,42,"",ink,21)
+continueText.Name="ContinueText"
 chevrons(retry,339,7,0)
 retry.Activated:Connect(depart)
 
@@ -391,14 +383,13 @@ local function placeCards()
  destination.Position=U(19,race and 4 or 3)
  destination.Size=U(width-30,22)
  tip.Visible=not race
- -- Only players with the unlocked tool need space for a hotbar during a run.
+ -- Only players with the unlocked tool need space for a hotbar.
  local area=gui.AbsoluteSize
  local margin=math.min(area.X,area.Y)>500 and 170 or 100
- local inset=if race and attr("Cleared")<#R.courses then 12 else 84
+ local inset=if (race or lobby) and attr("Cleared")<#R.courses then 12 else 84
  if Input.TouchEnabled and area.X<width*gs.Scale+2*margin then inset=margin+4 end
  itinerary.Visible=phase()~="Finished" and not (area.Y<304 and lobby)
- dispatch.Position=UDim2.new(.5,0,1,-inset)
- itinerary.Position=UDim2.new(.5,0,1,-inset-(lobby and 10+46*ds.Scale or 0))
+ itinerary.Position=UDim2.new(.5,0,1,-inset)
  parcel.Position=U(gui.AbsoluteSize.X-11-136*ps.Scale,exit.Position.Y.Offset+((phase()=="Running" or lobby and worldIndex()>1) and 48*xs.Scale or 0))
 end
 local function resize()
@@ -450,7 +441,6 @@ local function resize()
  if w<2*(11+136*ps.Scale)+150*ss.Scale then signalY=math.max(signalY,edgeY+94*xs.Scale+40*ss.Scale) end
  signal.Position=UDim2.new(.5,0,0,signalY)
  gs.Scale=math.clamp(math.min((w-114)/272,h/410),.74,1.15)
- ds.Scale=math.clamp(math.min((w-158)/174,h/390),.86,1.15)
  placeCards()
  rs.Scale=math.min(1.18,(w-26)/424,math.max(.1,(h-30)/362))
 end
@@ -461,6 +451,21 @@ local function sound(rate)
  local s=new("Sound",gui,{SoundId="rbxasset://sounds/electronicpingshort.wav",Volume=.23,PlaybackSpeed=rate})
  s:Play()
  Debris:AddItem(s,3)
+end
+-- A short, damped pickup click. Coalesce bursts from one network frame.
+local lastPickup=-math.huge
+local function pickupSound(index)
+ local now=os.clock()
+ if now-lastPickup<.075 then return end
+ lastPickup=now
+ local spark=course.items[index]
+ local rare=spark and spark.high
+ local click=new("Sound",gui,{Name="CoinClick",SoundId="rbxasset://sounds/electronicpingshort.wav",
+  Volume=rare and .16 or .11,PlaybackSpeed=rare and 1.18 or 1.04})
+ new("EqualizerSoundEffect",click,{LowGain=-5,MidGain=2,HighGain=-9})
+ click:Play()
+ tween(click,rare and .19 or .13,{Volume=0})
+ Debris:AddItem(click,.3)
 end
 local function clock(t)
  local c=math.max(0,math.round(t*100))
@@ -552,10 +557,7 @@ local function refresh()
   disarm()
   signal.Visible=false
   placeCards()
-  if lobby then
-   boarding.Position=U(0,4)
-   tween(boarding,.4,{Position=U(0,0)},Enum.EasingStyle.Back)
-  elseif mode=="Train" then
+  if mode=="Train" then
    intro=nil
    sound(1.05)
    task.delay(.2,sound,1.48)
@@ -576,7 +578,6 @@ local function refresh()
  exit.Visible=running
  home.Visible=lobby and world>1 and attr("CandyTrip")==0
  parcel.Visible=loaded and not finished and fragile
- dispatch.Visible=lobby
  results.Visible=finished
  shadeBG.Visible=finished
  if mode=="Train" then
@@ -596,13 +597,16 @@ local function refresh()
   capLobby(wins)
   record.Text=attr("Best")>0 and "Рекорд  "..clock(attr("Best")) or "Рекорда пока нет"
   local ready=R.qualified(attr("Speed"),attr("Jump"),world)
+  local back=R.returnWorld(attr("Speed"),attr("Jump"),world)
+  homeText.Text=ready and "На Землю" or "За монетами"
+  homeHint.Text="← "..R.course(back).title
   local color=ready and mint or gold
   stripe.BackgroundColor3=color
   destination.TextColor3=color
-  destination.Text=ready and "Доставь заряд  •  "..course.count.." этапов" or "Скорость и прыжок  •  ур. "..course.level.."+"
+  destination.Text=ready and (shortcuts and "Иди на стрелки или нажми E" or "Иди на светящиеся стрелки") or "Скорость и прыжок  •  ур. "..course.level.."+"
   if not ready and not itinerary.Visible then departures.Text="Оба навыка • ур. "..course.level.."+" end
   if fragile then tip.Text="Донеси груз без падений"
-  elseif not ready then tip.Text="Улучши оба навыка вверху"
+  elseif not ready then tip.Text="Улучши навыки или нажми «За монетами»"
   elseif nextLocked() then tip.Text="Пройди трассу, чтобы открыть «"..upcoming.title.."»"
   elseif final and attr("Cleared")<#R.courses then tip.Text="Награда за финиш — Радужка"
   else tip.Text="↓ Поезд за спиной  •  "..upcoming.title end
@@ -614,6 +618,7 @@ local function refresh()
   destination.Text=course.names[stage+1].."   •   "..(count>=10 and "Бонус за искры" or count.."/10 искр")
   tip.Text=""
  else
+  continueText.Text=(final and "Вернуться в депо" or "Перейти сейчас")..(shortcuts and "  [E]" or "")
   headline.Text=final and "АВРОРА ЗАЖЖЕНА!" or "МАЯК ЗАЖЖЁН!"
   summary.Text="Искры "..sparks.."/"..#course.items.."   •   Бонусы "..attr("Perfect").."/"..course.count.."   •   Падения "..attr("Falls")
   finalTime.Text=clock(attr("EndTime"))
@@ -632,7 +637,7 @@ local function refresh()
    unlock.Text="Все пять миров пройдены!"
   else
    local extra=hat and "Кепка «"..hat.."»  •  " or ""
-   unlock.Text=extra.."Дальше на поезде  →  "..upcoming.title
+   unlock.Text=extra.."Дальше  →  "..upcoming.title
   end
  end
 end
@@ -681,11 +686,11 @@ net.OnClientEvent:Connect(function(kind,a,b,c)
   brokenUntil=os.clock()+2
   notice("Груз разбит • Беги дальше",C("FFCAD4"))
  elseif kind=="depot" then
-  notice("Нажми «На старт»",mint)
+  notice("Встань на светящиеся стрелки",mint)
  elseif kind=="back" and os.clock()>=brokenUntil then
   notice("Возврат к станции",ice)
  elseif kind=="pick" then
-  sound(1.25+(a%6)*.1)
+  pickupSound(a)
   bumpWallet()
   bumpSpark()
   if c>0 then notice("Искры  +"..c,gold) end
@@ -757,6 +762,10 @@ Run:BindToRenderStep("Express",Enum.RenderPriority.Camera.Value+2,function(dt)
  if attr("CandyTrip")~=0 then return end
  if confirmUntil>0 and os.clock()>=confirmUntil then disarm() end
  local now=workspace:GetServerTimeNow()
+ if lastPhase=="Finished" and attr("AdvanceAt")>0 then
+  local left=math.max(0,math.ceil(attr("AdvanceAt")-now))
+  continueText.Text="Перейти сейчас  •  "..left.." с"..(shortcuts and "  [E]" or "")
+ end
  local start=attr("Start")
  local elapsed=now-start
  -- Use one clock for the cue and the timer even if the go event arrives first.

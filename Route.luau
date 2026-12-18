@@ -2,7 +2,7 @@ local R = {
  dangerWidth=1.5,
  candy="Радужка", islandX=6000, swallow=4.65,
  spectrum={"FF548E","FF994D","FFDF57","59F6AA","38DEFF","867AFF","EC76FF"},
- title="Земля", start=-75, length=180, count=10, max=20, gravity=160, fragileBonus=1500,
+ title="Земля", start=-75, length=180, count=10, max=20, gravity=160, fragileBonus=400, resultsTime=4, padZ=51, padWidth=20,
  names={"Депо","Клевер","Ручей","Яблоневый сад","Холмы","Тростник","Лесная почта","Сосны","Дубрава","Солнечная поляна","Старая мельница"},
  colors={"79E584","71E0BA","FF9B76","CAE681","61C5AB","FFCD50","88D793","F6A569","FFDF91","FFDB58"},
  missions={"Прыгай до полос — они смертельны","Ворота слева, затем справа","Меняй полосу на островках",
@@ -12,7 +12,11 @@ local R = {
 function R.cost(n) return 20+15*n+10*n*n end
 function R.speed(n) return 17+.75*n end
 function R.jump(n) return 5.5+.225*n end
-function R.reward(i) return 35*i+5*i*i end
+local milestones={[5]=5,[25]=20,[50]=45}
+function R.milestone(n) return milestones[n] or 0 end
+function R.combo(streak) return math.min(streak/2,15) end
+function R.clean(i,world) return 4*i*world end
+function R.finishBonus(world,falls) return falls==0 and 60*world or 0 end
 
 -- All distances within the stage are measured from its entry checkpoint.
 -- Each jump describes the opening and the deck on the far side of it.
@@ -128,13 +132,22 @@ for world,course in R.courses do
  course.level=(world-1)*4
  course.count=R.count
  course.items,course.boosts={},{}
- if world>1 then
-  course.reward=function(i) return 100*world+50*world*i end
- end
+ -- Scale station pay with the cost of the next pair of upgrades.
+ local scale=({1,3,6,12,15})[world]
+ course.reward=function(i) return (12+10*i)*scale end
 end
 function R.course(world) return R.courses[world] end
 function R.qualified(speed,jumpLevel,world)
  return math.min(speed,jumpLevel)>=R.course(world).level
+end
+
+function R.returnWorld(speed,jumpLevel,world)
+ if R.qualified(speed,jumpLevel,world) then return 1 end
+ -- A player short of coins can replay the hardest available course.
+ for i=world-1,1,-1 do
+  if R.qualified(speed,jumpLevel,i) then return i end
+ end
+ return 1
 end
 
 -- Look up a moving barrier by its original position. All cycle lengths
@@ -203,7 +216,7 @@ for world,course in R.courses do
    local x=a.x+(b.x-a.x)*(t-a.at)/(b.at-a.at)
    local high=t==b.at and b.high or false
    local y=if high then b.y else stage.decks[section].y+2.5
-   table.insert(course.items,{d=base+t,x=x,y=y,value=(high and 9*i or i+2)*world,high=high})
+   table.insert(course.items,{d=base+t,x=x,y=y,value=math.max(1,math.floor((high and 9*i or i+2)*world*.4)),high=high})
    if j==1 or j==14 then
     -- Keep speed pads optional, outside the center of the normal run-up.
     table.insert(course.boosts,base+t)

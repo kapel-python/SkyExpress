@@ -7,21 +7,31 @@ assert(w.Gravity==R.gravity and not w.StreamingEnabled)
 -- Stay below the known-good v26 join footprint even with five courses.
 assert(#game:GetDescendants()<=4280, "Too many instances in the join snapshot")
 
--- Eleven regular sparks per section plus station pay suffice for at least
--- one upgrade per section, alternating speed and jump. Neither is required.
-local coins=0
-for i=1,R.count do
- coins+=R.reward(i)+11*(i+2)
- if i==1 then coins+=25 end
- coins-=R.cost(math.floor((i-1)/2))
- assert(coins>=0)
+-- All perfect runs must fund both skills without repeat runs or fragile cargo.
+local balance=0
+for world,course in R.courses do
+ local earned=R.finishBonus(world,0)
+ for i=1,course.count do earned+=course.reward(i)+R.clean(i,world) end
+ for j,item in course.items do
+  earned+=item.value+R.milestone(j)
+  if j%6==0 then earned+=R.combo(j) end
+ end
+ balance+=earned
+ print(course.title,"perfect run:",earned)
+ if world==1 then assert(earned<3000 and earned>620) end
+ local nextCourse=R.course(world+1)
+ if nextCourse then
+  for level=course.level,nextCourse.level-1 do balance-=2*R.cost(level) end
+  assert(balance>=0,"unfunded skill gate")
+  assert(R.returnWorld(course.level,course.level,world+1)==world)
+ end
 end
 
 local sources={CandyScene="CandyScene",Route="Route",Dispatch="Server",Cockpit="Client",Flight="Flight",
  Landscape="Landscape",Geometry="Geometry",scenery="scenery",aurora="aurora",biomes="biomes",Track="Track"}
 local scripts,spawn,rotors,practice=0,0,0,0
 local strips,barriers=0,0
-local props={}
+local props,pads={},{}
 local solids,boosts,lifts={},{},{}
 for i in R.courses do boosts[i]={} lifts[i]={} end
 for _,o in game:GetDescendants() do
@@ -39,6 +49,10 @@ for _,o in game:GetDescendants() do
   end
   if o.Name=="Тренажёр" and o.CanCollide then practice+=1 end
   local world=math.round(o.CFrame.Position.X/R.course(2).origin)+1
+  if o.Name=="Стартовая зона" then
+   assert(not o.CanCollide and o.Size.X==R.padWidth and o.CFrame.Position.Z==R.padZ)
+   pads[world]=true
+  end
   if o.Name=="Разгон" then boosts[world][-o.CFrame.Position.Z]=o.CFrame.Position.X end
   if o.Parent.Name=="Ловушки" or o.Parent.Name=="Подъёмники" then
    assert(o.CanTouch)
@@ -96,6 +110,7 @@ local function hasBox(name,x,y,d,sx,sy,sz)
 end
 for world,course in R.courses do
 local origin=course.origin
+assert(pads[world])
 local dock=map["Посадка "..world]
 local sign=map["Расписание "..world].Display
 assert(sign.Departure and string.find(sign.Line.Text,R.course(world%#R.courses+1).title,1,true))

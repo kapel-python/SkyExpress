@@ -63,7 +63,7 @@ return function(part,orb,pillar,disk,neon,wings,new,parent,motion,parcel,tree)
  for j=-9,9 do
   part("Сигнал",1.56*j,1.65,-41.54,.9,2.68,.1,gold,false,A(0,0,-.36))
  end
- panel(0,2.3,-41.9,19,3.1,"Нажми «На старт»",white)
+ panel(0,2.3,-41.9,19,3.1,"СТАРТ  •  ИДИ ПО СТРЕЛКАМ",white)
  for _,k in sides do
   part("Стойка вокзала",k*15,3.45,-42,2.2,6.9,3.3,ink,true)
   part("Кожух",k*15,2,-42,2.5,4,3.6,teal)

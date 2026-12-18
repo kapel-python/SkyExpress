@@ -101,8 +101,15 @@ local function takeOrder()
  counter.Fragile.Triggered.fire(p)
  assert(p.Fragile)
 end
-local function start()
- action("start")
+local function start(walk)
+ if walk then
+  local x=R.course(p.World).origin
+  step(x+12,3,-R.padZ)
+  assert(p.Phase=="Lobby")
+  step(x,3,-R.padZ)
+ else
+  action("start")
+ end
  assert(p.Phase=="Countdown" and p.Start==now+3 and root.Anchored and h.WalkSpeed==0)
  assert(root.Position.Z==12)
  local deadline=p.Start
@@ -131,7 +138,7 @@ assert(p.Falls==0 and root.Position.Z==-R.start)
 collect(1)
 assert(p.Sparks==0 and p.Start==0 and p.Coins==0 and events.depot==1)
 takeOrder()
-start()
+start(true)
 local deadline=p.Start
 for i=1,R.count do
  for j=1,14 do
@@ -151,12 +158,13 @@ for i=1,R.count do
  end
  if i<R.count then
   local balance=p.Coins
-  local cost=R.cost(i-1)
+  local before=p.Speed
+  local cost=R.cost(before)
   if balance>=cost*2 then
    action("Speed")
    remote.OnServerEvent.fire(p,"Speed")
    action("Jump")
-   assert(p.Speed==i and p.Jump==i and p.Coins==balance-2*cost)
+   assert(p.Speed==before+1 and p.Jump==before+1 and p.Coins==balance-2*cost)
   end
  end
 end
@@ -170,13 +178,15 @@ assert(board.Place2.Text:find("Courier"))
 players.PlayerRemoving.fire(visitor)
 assert(board.Place1.Text:find("Courier") and board.Place2.Text=="")
 assert(p.Sparks==#R.items and p.Wins==1 and p.Best==now-deadline and p.Start==deadline)
-assert(p.Bonus==R.reward(R.count)+25 and p.PB and p.Phase=="Finished" and root.Anchored and h.WalkSpeed==0)
+assert(p.Bonus==R.reward(R.count) and p.PB and p.Phase=="Finished" and root.Anchored and h.WalkSpeed==0)
 local money,best,level=p.Coins,p.Best,p.Speed
 action("start")
 action("Jump")
 tick(2)
 assert(p.Phase=="Finished" and p.Coins==money and p.Wins==1)
-action("again")
+assert(p.AdvanceAt)
+tick(p.AdvanceAt-now+.05)
+assert(p.World==2 and p.Best==0 and not p.AdvanceAt and root.Position.X==R.course(2).origin)
 assert(p.Station==0 and p.Sparks==0 and p.EndTime==0 and h.WalkSpeed==R.speed(level))
 assert(p.Phase=="Lobby" and not root.Anchored and p.Falls==0)
 players.PlayerRemoving.fire(p)
@@ -231,10 +241,10 @@ start()
 -- Another run with a different pickup pattern and no falls.
 for d=12,R.count*R.length,12 do step(12,3,d) end
 assert(p.Phase=="Finished" and p.Fragile and p.Falls==0 and p.Wins==2)
-assert(p.Bonus==R.reward(R.count)+50+R.fragileBonus and p.Best<best)
+assert(p.Bonus==R.reward(R.count)+60+R.fragileBonus and p.Best<best)
 assert(events.go==4 and events.fragile==3)
 action("again")
-assert(not p.Fragile and p.Phase=="Lobby")
+assert(not p.Fragile and p.Phase=="Lobby" and p.World==2)
 players.PlayerRemoving.fire(p)
 
 -- A saved time on the short course must survive loading and saving.
@@ -355,7 +365,8 @@ tick(R.travel+.1)
 assert(not p.TrainArrival and not p.TrainRetreat)
 step(0,3,-75)
 train(1)
-action("start")
+step(R.course(2).origin,3,-R.padZ)
+tick(1)
 assert(p.Phase=="Lobby" and events.level==1)
 action("home")
 assert(p.World==1 and p.Best==77 and root.Position.X==0 and root.Position.Z==-R.start)
@@ -364,11 +375,11 @@ while p.Jump<R.max do
  action("Jump")
  assert(p.Jump>old)
 end
+train(1)
 for world=2,#R.courses do
- train(world-1)
  local course=R.course(world)
  assert(p.World==world and p.Best==0 and p.Cleared==world-1 and not p.Backpack[R.candy])
- start()
+ start(true)
  action("home")
  assert(p.World==world and p.Phase=="Running")
  for i=1,course.count do
@@ -389,8 +400,12 @@ for world=2,#R.courses do
  assert(p.Sparks==140 and p.Phase=="Finished" and p.Best>0 and p.Wins==99+world)
  assert(p.Cleared==world and data.pilot_1.Cleared==world)
  assert((p.Backpack[R.candy]~=nil)==(world==#R.courses))
- action("again")
- assert(p.World==world and p.Phase=="Lobby" and p.Sparks==0)
+ tick(R.resultsTime+.1)
+ if world==#R.courses then
+  assert(p.Phase=="Finished" and not p.AdvanceAt)
+  action("again")
+ end
+ assert(p.World==math.min(world+1,#R.courses) and p.Phase=="Lobby" and p.Sparks==0)
 end
 local auroraBest=p.Best
 train(5)

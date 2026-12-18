@@ -49,7 +49,7 @@ local function send(p,kind,...)
  event:FireClient(p,kind,...)
 end
 local function update(p,s)
- for _,key in {"World","Cleared","Departure","Phase","Fragile","Falls","Coins","Speed","Jump","Wins","Best","Station","Sparks","Start","Boost","EndTime","Bonus","Earned","Streak","Perfect","PB","SectionSparks"} do
+ for _,key in {"World","Cleared","Departure","Phase","Fragile","Falls","Coins","Speed","Jump","Wins","Best","Station","Sparks","Start","AdvanceAt","Boost","EndTime","Bonus","Earned","Streak","Perfect","PB","SectionSparks"} do
   p:SetAttribute(key,s[key])
  end
  p.leaderstats["Доставки"].Value=s.Wins
@@ -72,6 +72,8 @@ local function reset(s)
  s.Station=0
  s.Sparks=0
  s.Bonus=0
+ s.onPad=false
+ s.AdvanceAt=nil
  s.Start=0
  s.Boost=0
  s.EndTime=0
@@ -278,6 +280,26 @@ task.spawn(function()
   for p,s in sessions do if s.ready and not s.saving then task.spawn(save,p,s) end end
  end
 end)
+local function beginRun(p,s)
+ if s.World>s.Cleared+1 then send(p,"locked") return end
+ if not R.qualified(s.Speed,s.Jump,s.World) then
+  send(p,"level")
+  return
+ end
+ s.Phase="Countdown"
+ s.Start=workspace:GetServerTimeNow()+3
+ move(p,s)
+end
+local function endRun(p,s)
+ if s.Phase=="Finished" and s.World<#R.courses then
+  s.World+=1
+  s.Best=s[records[s.World]]
+ end
+ reset(s)
+ move(p,s)
+ update(p,s)
+ send(p,"restart")
+end
 event.OnServerEvent:Connect(function(p,action)
  local s=sessions[p]
  if not s or not s.ready then return end
@@ -290,13 +312,9 @@ event.OnServerEvent:Connect(function(p,action)
  if action=="start" and s.Phase=="Lobby" then
   local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid")
   if not h or h.Health<=0 or not p.Character:FindFirstChild("HumanoidRootPart") then return end
-  if s.World>s.Cleared+1 then send(p,"locked") return end
-  if not R.qualified(s.Speed,s.Jump,s.World) then send(p,"level") return end
-  s.Phase="Countdown"
-  s.Start=workspace:GetServerTimeNow()+3
-  move(p,s)
+  beginRun(p,s)
  elseif action=="home" and s.World>1 and s.Phase=="Lobby" then
-  s.World=1
+  s.World=R.returnWorld(s.Speed,s.Jump,s.World)
   disembark(p,s,false)
  elseif action=="Speed" or action=="Jump" then
   if immobilized(s) then return end
@@ -305,14 +323,12 @@ event.OnServerEvent:Connect(function(p,action)
   if cost>s.Coins then send(p,"need",cost-s.Coins) return end
   s.Coins-=cost
   s[action]+=1
+  if s.onPad and R.qualified(s.Speed,s.Jump,s.World) then s.onPad=false end
   apply(p,s)
   update(p,s)
   send(p,"bought",action,s[action])
  elseif (action=="again" and s.Phase=="Finished") or (action=="lobby" and s.Phase=="Running") then
-  reset(s)
-  move(p,s)
-  update(p,s)
-  send(p,"restart")
+  endRun(p,s)
  elseif action=="return" and s.Phase=="Running" then recover(p,s) end
 end)
 local function landOnIsland(ch,root)
@@ -359,7 +375,10 @@ local function tickPlayer(p,s,now,dt)
   end
   return
  end
- if s.Phase=="Finished" then return end
+ if s.Phase=="Finished" then
+  if s.AdvanceAt and now>=s.AdvanceAt then endRun(p,s) end
+  return
+ end
  if s.Phase=="Countdown" then
   if now<s.Start then return end
   s.Phase="Running"
@@ -378,10 +397,15 @@ local function tickPlayer(p,s,now,dt)
  if s.Phase=="Lobby" then
   local platform=math.abs(x)<=8 and d>=-128
   local halfWidth=if s.World>1 then 31 else 47
-  if y< -8 or math.abs(x)>halfWidth or (d< -121 and not platform) then
+  local onPad=math.abs(x)<=R.padWidth/2 and math.abs(-d-R.padZ)<=5 and y>=0 and y<10
+  if not onPad then s.onPad=false end
+  if onPad and not s.onPad then
+   s.onPad=true
+   beginRun(p,s)
+  elseif y< -8 or math.abs(x)>halfWidth or (d< -121 and not platform) then
    move(p,s)
   elseif d> -40 then
-   move(p,s,-46)
+   move(p,s,-60)
    send(p,"depot")
   end
   return
@@ -428,11 +452,11 @@ local function tickPlayer(p,s,now,dt)
    s.SectionSparks+=1
    s.Streak=if j==s.previous+1 then s.Streak+1 else 1
    s.previous=j
-   local extra=({[5]=25,[25]=75,[50]=175})[s.Sparks] or 0
+   local extra=R.milestone(s.Sparks)
    pay(s,item.value+extra)
    send(p,"pick",j,item.value,extra)
    if s.Streak%6==0 then
-    local bonus=math.min(s.Streak*2,60)
+    local bonus=R.combo(s.Streak)
     pay(s,bonus)
     send(p,"combo",s.Streak,bonus)
    end
@@ -444,13 +468,14 @@ local function tickPlayer(p,s,now,dt)
   local payout=course.reward(s.Station)
   if s.SectionSparks>=10 then
    s.Perfect+=1
-   local extra=15*s.Station
+   local extra=R.clean(s.Station,s.World)
    pay(s,extra)
    send(p,"clean",extra)
   end
   s.SectionSparks=0
   if s.Station==course.count then
    s.Phase="Finished"
+   if s.World<#R.courses then s.AdvanceAt=now+R.resultsTime end
    s.EndTime=math.max(.01,now-s.Start)
    s.Wins+=1
    s.PB=s.Best==0 or s.EndTime<s.Best
@@ -459,7 +484,7 @@ local function tickPlayer(p,s,now,dt)
     s[records[s.World]]=s.Best
     if s.World==1 then showRecords() end
    end
-   s.Bonus=payout+math.min(300,25*s.Wins)+(s.Fragile and R.fragileBonus or 0)
+   s.Bonus=payout+R.finishBonus(s.World,s.Falls)+(s.Fragile and R.fragileBonus or 0)
    pay(s,s.Bonus)
    s.Boost=0
    apply(p,s)

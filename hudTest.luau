@@ -110,7 +110,7 @@ local function run(w,h,export)
  local function layout()
   check()
   local active={}
-  for _,n in {"Route","Resources","Speed","Jump","Dispatch","Itinerary","Fragile","Home","Leave","Signal","Finish"} do
+  for _,n in {"Route","Resources","Speed","Jump","Itinerary","Fragile","Home","Leave","Signal","Finish"} do
    if not byName[n].Visible then continue end
    local l,t,x,b=bounds(n)
    assert(l>=0 and t>=0 and x<=w and b<=h,n.." offscreen")
@@ -121,10 +121,11 @@ local function run(w,h,export)
     elseif w>=568 and w>h then
      assert(math.abs(b-h+12)<.01,"stage card too high")
     end
-   elseif n=="Dispatch" or n=="Itinerary" then
-    assert(b<=h-84 and byName.Mission.Visible,"lobby or train card")
+   elseif n=="Itinerary" then
+    local inset=p.Phase=="Lobby" and (p.Cleared or 0)<#R.courses and 12 or 84
+    assert(b<=h-inset+.01 and byName.Mission.Visible,"lobby or train card")
    end
-   if input.TouchEnabled and (n=="Dispatch" or n=="Itinerary") then
+   if input.TouchEnabled and (n=="Itinerary") then
     local margin=math.min(w,h)>500 and 170 or 100
     assert(b<=h-margin or l>=margin and x<=w-margin,"HUD touches mobile controls")
    end
@@ -135,7 +136,7 @@ local function run(w,h,export)
    table.insert(active,n)
   end
  end
- assert(not byName.Dispatch.Visible and not byName.Leave.Visible)
+ assert(not byName.Dispatch and not byName.Leave.Visible)
  key("E")
  key("Z")
  assert(#requests==0)
@@ -148,7 +149,7 @@ local function run(w,h,export)
   gui.prop.fire()
   layout()
  end
- assert(byName.Dispatch.Visible and not byName.Leave.Visible and not byName.Finish.Visible)
+ assert(not byName.Dispatch and not byName.Leave.Visible and not byName.Finish.Visible)
  assert(not byName.Signal.Visible and not byName.Fragile.Visible)
  save("l")
  key("E",true)
@@ -164,7 +165,8 @@ local function run(w,h,export)
  paint()
  assert(byName.Fragile.Visible)
  layout()
- if input.TouchEnabled then byName.Start.Activated.fire() else key("E") end
+ assert(not byName.Start and not byName.Dispatch)
+ key("E")
  assert(requests[3]=="start")
  p.Phase="Countdown"
  p.Start=now+3
@@ -173,7 +175,7 @@ local function run(w,h,export)
  for n=3,1,-1 do
   paint()
   assert(byName.Signal.Visible and byName.Count.Text==tostring(n))
-  assert(not byName.Dispatch.Visible and not byName.Leave.Visible)
+  assert(not byName.Dispatch and not byName.Leave.Visible)
   assert(byName.Timer.Text=="00:00.00")
   layout()
   now+=1
@@ -221,19 +223,33 @@ local function run(w,h,export)
  for _,data in {{"pick",3,3,25},{"combo",6,12},{"clean",15},{"skin","Радуга"},{"need",12},{"bought","Jump",2},{"station",3,150},{"boost"},{"back"}} do
   remote.OnClientEvent.fire(table.unpack(data))
  end
- p.Phase="Finished"
+ remote.OnClientEvent.fire("pick",4,2,0)
+ local clicks=0
+ for _,o in gui.children do
+  if o.Name=="CoinClick" then
+   clicks+=1
+   assert(o.Volume==0 and o.children[1].HighGain<0)
+  end
+ end
+ assert(clicks==1,"overlapping pickup sounds")
+ p.Phase="Finished" p.AdvanceAt=now+R.resultsTime
  p.Fragile=true p.Wins=3 p.Station=R.count p.PB=true p.Bonus=R.fragileBonus+465 p.Earned=5031 p.EndTime=89.33 p.Sparks=107 p.Perfect=5
  paint()
- assert(byName.Finish.Visible and not byName.Dispatch.Visible and not byName.Leave.Visible)
+ assert(byName.Finish.Visible and not byName.Dispatch and not byName.Leave.Visible)
  assert(string.find(byName.Bonus.Text,tostring(R.fragileBonus)))
  layout()
+ assert(byName.ContinueText.Text:find("4 с"))
+ now+=1
+ paint()
+ assert(byName.ContinueText.Text:find("3 с"))
+ p.AdvanceAt=nil
  save("f")
  if input.TouchEnabled then byName.FinishButton.Activated.fire() else key("E") end
  assert(requests[6]=="again")
  p.Phase="Lobby" p.Best=p.EndTime p.Fragile=false p.Station=0 p.Start=0 p.EndTime=0
  remote.OnClientEvent.fire("restart")
  paint()
- assert(not byName.Finish.Visible and byName.Dispatch.Visible and not byName.Fragile.Visible)
+ assert(not byName.Finish.Visible and not byName.Dispatch and not byName.Fragile.Visible)
  assert(string.find(byName.Record.Text,"01:29.33",1,true))
  remote.OnClientEvent.fire("depot")
  key("E")
@@ -268,7 +284,7 @@ local function run(w,h,export)
   root.Anchored=true
   paint()
   layout()
-  assert(not byName.Dispatch.Visible and not byName.Clouds.Visible and not byName.Home.Visible)
+  assert(not byName.Dispatch and not byName.Clouds.Visible and not byName.Home.Visible)
   key("E") key("Q") key("Z")
   assert(#requests==7+world-1)
   now=p.Departure+R.travel/2
