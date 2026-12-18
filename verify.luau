@@ -8,23 +8,29 @@ assert(w.Gravity==R.gravity and not w.StreamingEnabled)
 -- Stay below the known-good v26 join footprint even with five courses.
 assert(#game:GetDescendants()<=4280, "Too many instances in the join snapshot")
 
--- Perfect runs can still fund optional upgrades without repeating courses.
-local balance=0
+-- A careful player can buy both recommended upgrades before entering
+-- each stage, even without fragile cargo or a no-fall finish bonus.
+local balance,trained=0,0
 for world,course in R.courses do
- local earned=R.finishBonus(world,0)
- for i=1,course.count do earned+=course.reward(i)+R.clean(i,world) end
- for j,item in course.items do
-  earned+=item.value+R.milestone(j)
-  if j%6==0 then earned+=R.combo(j) end
+ local earned=0
+ for i,stage in course.stages do
+  assert(stage.level>=trained)
+  while trained<stage.level do
+   balance-=2*R.cost(trained)
+   trained+=1
+  end
+  assert(balance>=0,course.title.." stage "..i.." upgrade budget")
+  local payout=course.reward(i)+R.clean(i,world)
+  for j=(i-1)*14+1,i*14 do
+   payout+=course.items[j].value+R.milestone(j)
+   if j%6==0 then payout+=R.combo(j) end
+  end
+  earned+=payout
+  balance+=payout
  end
- balance+=earned
+ earned+=R.finishBonus(world,0)
  print(course.title,"perfect run:",earned)
  if world==1 then assert(earned<3000 and earned>620) end
- local nextCourse=R.course(world+1)
- if nextCourse then
-  for level=course.base,nextCourse.base-1 do balance-=2*R.cost(level) end
-  assert(balance>=0,"upgrade budget")
- end
 end
 
 local sources={CandyScene="CandyScene",Route="Route",Dispatch="Server",Cockpit="Client",Flight="Flight",
@@ -155,5 +161,5 @@ for i,stage in course.stages do
  end
 end
 end
-assert(strips==168+32+1 and barriers==32)
+assert(strips==172+32+1 and barriers==32)
 print("Place verified:",scripts,"scripts,",practice,"practice platforms,",#solids,"solid parts")

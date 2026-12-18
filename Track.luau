@@ -104,7 +104,8 @@ for i,stage in course.stages do
     neon(express.x+.9*k,express.y+.07,base+at,2.6,.14,.8,lemon,A(0,-k*.55,0))
    end
   end
-  sign(10,14,base+3*course.spacing,12,2.35,"ЭКСПРЕСС   •   25 м",lemon)
+  local distance=math.max(express.from-stage.decks[1].to,stage.decks[#stage.decks].from-express.to)+R.dangerWidth
+  sign(10,14,base+3*course.spacing,12,2.35,"ЭКСПРЕСС   •   "..math.ceil(distance).." м",lemon)
  end
 end
 for j,d in course.boosts do

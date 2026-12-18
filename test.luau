@@ -538,7 +538,7 @@ assert(other.World==2 and other.Phase=="Lobby")
 players.PlayerRemoving.fire(other)
 players.PlayerRemoving.fire(p)
 assert(data.pilot_1.Best==32 and data.pilot_1.Best9000==77 and data.pilot_1.Best1800==52 and data.pilot_1.BestAurora==38 and data.pilot_1.Best15000==auroraBest)
-print("On-demand trains, round trips, zero-upgrade campaign, checkpoint rejoin, Aurora course, reset and records OK")
+print("On-demand trains, round trips, world access independent of upgrades, checkpoint rejoin, Aurora course, reset and records OK")
 
 -- Revisiting an earlier world must not erase unlocks or force a later spawn.
 players.PlayerAdded.fire(p)

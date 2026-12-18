@@ -21,6 +21,23 @@ function R.combo(streak) return math.min(streak/2,15) end
 function R.clean(i,world) return 4*i*world end
 function R.finishBonus(world,falls) return falls==0 and 60*world or 0 end
 
+-- Recommended levels, not access checks. Use the actual speed and jump
+-- formulas to size each gap, including the change in floor elevation.
+local training={
+ {0,1,1,2,2,3,3,4,4,5},
+ {5,5,6,6,7,7,7,8,8,9},
+ {9,9,10,10,10,11,11,11,12,12},
+ {12,12,13,13,13,14,14,14,15,15},
+ {15,15,16,16,16,16,17,17,17,18}
+}
+local function gapSize(world,stage,rise,weight)
+ local v=R.speed(stage.level,world)
+ local height=R.jump(stage.level,world)
+ local flight=math.sqrt(2*height/R.gravity)+math.sqrt(2*(height-rise)/R.gravity)
+ -- Reserve one stud on either side plus a diminishing takeoff window.
+ local window=.105-.012*(world-1)+.012*(stage.peak-weight)
+ return math.floor((v*(flight-window)-2)*10)/10
+end
 -- All distances within the stage are measured from its entry checkpoint.
 -- Each jump describes the opening and the deck on the far side of it.
 local function jump(at,gap,x,width,y)
@@ -30,8 +47,9 @@ local function hurdle(at,height,period) return {at=at,height=height,period=perio
 -- Tall cargo stacks close one side. The sign of lane selects the open side.
 local function gate(at,lane) return {at=at,lane=lane} end
 R.stages={
- {hurdle(72,2.1),jump(120,4)},
- {gate(36,-9),gate(72,9),jump(108,4.2),hurdle(144,2.6)},
+ {jump(36,4,-7,12,1),jump(60,4.4,0,12,2),hurdle(96,2.1),
+  jump(120,4.6,7,11,1),jump(144,5)},
+ {gate(24,-9),gate(48,9),jump(84,4.2,7,12,2),jump(108,4.7),hurdle(144,2.6)},
  {jump(48,4.2,-7,17),jump(84,4.5,3,16),jump(120,4.8),hurdle(144,2.8)},
  {jump(36,4,0,20,1),jump(72,4.3,6,15,2),jump(108,4.5,0,12,3),jump(144,5.5)},
  {jump(36,4.6,9,10),jump(72,5,3,11),jump(96,5.2,-3,11),jump(132,5.4,-9,10),jump(156,5.4)},
@@ -46,7 +64,7 @@ R.stages={
 }
 
 -- Each region has its own running line. Distances, launch heights and
--- barrier periods are tuned for each world without purchased upgrades.
+-- barrier periods use the recommended training for each stage.
 R.sky={
  title="Небеса",
  names={"Небесный вокзал","Мятный сад","Ветропарк","Персиковый мыс","Сиреневые сады","Полярная дуга",
@@ -132,17 +150,25 @@ R.aurora={
 R.courses={R,R.sky,R.tide,R.volcano,R.aurora}
 for world,course in R.courses do
  course.origin=(world-1)*1080
- course.base=(world-1)*4
  course.count=R.count
  -- Obstacles are authored on a 15-slot grid. Scale spacing separately
  -- from jump distances so a boosted courier can land between jumps.
  course.spacing=60+10*(world-1)
  course.length=15*course.spacing
- for _,stage in course.stages do
+ for i,stage in course.stages do
+  stage.level=training[world][i]
+  stage.peak=0
+  for _,b in ipairs(stage) do stage.peak=math.max(stage.peak,b.gap or 0) end
+  local y=0
   for _,b in ipairs(stage) do
    b.at=b.at/12*course.spacing
-   if b.gap then b.gap=math.round(b.gap*25)/10 end
-   if b.height then b.height+=1.5 end
+   if b.gap then
+    b.gap=gapSize(world,stage,b.y-y,b.gap)
+    y=b.y
+   elseif b.height then
+    -- Moving loads clear the recommended jump near the bottom of the cycle.
+    b.height=R.jump(stage.level,world)+(b.period and .8 or -1.4)
+   end
   end
  end
  course.items,course.boosts={},{}
@@ -208,7 +234,7 @@ for world,course in R.courses do
     floor=deck(at+obstacle.gap/2,obstacle.x,obstacle.width,obstacle.y)
     table.insert(stage.decks,floor)
    end
-   table.insert(points,{at=at,x=x,y=y+(R.jump(0,world)+2),high=not obstacle.lane})
+   table.insert(points,{at=at,x=x,y=y+(R.jump(stage.level,world)+2),high=not obstacle.lane})
   end
   floor.to=course.length
   table.insert(points,{at=course.length,x=0})

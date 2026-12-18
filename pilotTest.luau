@@ -12,8 +12,7 @@ end
 assert(#R.courses==5 and R.course(1)==R and R.course(5)==R.aurora)
 local longest=0
 for world,course in R.courses do
-local level=course.base
-assert(R.course(world)==course and level==4*(world-1) and course.origin==1080*(world-1))
+assert(R.course(world)==course and course.origin==1080*(world-1))
 assert(R.unlocked(world-1)==world)
 for n=1,R.max do
  assert(R.speed(n,world)-R.speed(n-1,world)==4)
@@ -33,6 +32,8 @@ end
 -- before the next ground spark, even with the temporary boost.
 assert(range(R.speed(R.max,world)+6,R.jump(R.max,world),0)<2*course.spacing)
 for i,stage in course.stages do
+ local level=stage.level
+ assert(level>=0 and level<=R.max and (i==1 or level>=course.stages[i-1].level))
  local base=(i-1)*course.length
  local decks=stage.decks
  assert(#decks>=2 and decks[1].from==0 and decks[#decks].to==course.length)
@@ -69,19 +70,20 @@ for i,stage in course.stages do
   end
   -- Ballistic clearance for each obstacle, not a timed playthrough.
   -- Faster couriers can release forward input in midair to land sooner.
-  for speed=0,R.max do
-   for jump=0,R.max do
+  for speed=level,R.max do
+   for jump=level,R.max do
     for _,extra in {0,6} do
      local v,h=R.speed(speed,world)+extra,R.jump(jump,world)
      if b.gap then
       local reach=range(v,h,decks[section].y-from.y)
-      -- Include a stud at each edge, even for an unupgraded courier.
+      -- Leave room for both feet and at least 55 ms of takeoff timing.
+      assert(reach>=b.gap+2+.055*v)
       assert(reach>=decks[section].from-from.to+R.dangerWidth+2,"gap "..b.gap.." in stage "..i)
       if world>=3 then assert(b.gap>range(R.speed(0),R.jump(0),0)) end
      else
       -- Half-depth of the load, avatar radius and half a frame at 20 fps.
       local dt=2/v+.025
-      local low=b.height-(b.period and level>0 and 2.1 or 0)
+      local low=b.height-(b.period and 2.1 or 0)
       assert(h-.5*R.gravity*dt*dt>low)
      end
      trials+=1
@@ -116,7 +118,15 @@ for i,stage in course.stages do
 end
 assert(gaps>=30 and gates>=4 and hurdles>=4)
 assert(maxGap>longest)
-if level>0 then assert(maxGap>range(R.speed(0),R.jump(0),0)) end
+-- The longest jump in every world must defeat a starter even with a pad.
+assert(maxGap>range(R.speed(0,world)+6,R.jump(0,world),0))
+if world==1 then
+ assert(#course.stages[1].decks>=5 and course.stages[1].level==0)
+end
+if world==5 then
+ assert(maxGap>range(R.speed(R.max,world)+6,R.jump(0,world),0))
+ assert(maxGap>range(R.speed(0,world)+6,R.jump(R.max,world),0))
+end
 longest=maxGap
 print("Manual course:",course.title,gaps,"gaps,",hurdles,"hurdles,",gates,"gates,",trials,"clearance checks")
 end

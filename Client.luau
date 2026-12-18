@@ -660,7 +660,11 @@ local function refresh()
   stripe.BackgroundColor3=tint
   destination.TextColor3=tint
   local count=attr("SectionSparks")
-  destination.Text=course.names[stage+1].."   •   "..(count>=10 and "Бонус за искры" or count.."/10 искр")
+  local goal=course.stages[stage].level
+  local training=if attr("Speed")<goal and attr("Jump")<goal then "Бег и прыжок"
+   elseif attr("Speed")<goal then "Бег" elseif attr("Jump")<goal then "Прыжок" else nil
+  local progress=if training then training.." ≈ ур. "..goal elseif count>=10 then "Бонус за искры" else count.."/10 искр"
+  destination.Text=course.names[stage+1].."   •   "..progress
   tip.Text=""
  else
   continueText.Text="К поезду"..(shortcuts and "  [E]" or "")
