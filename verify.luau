@@ -75,12 +75,13 @@ for _,o in solids do assert(o:IsDescendantOf(map)) end
 for _,name in {"Винты","Движение","Подъёмники","Отправление"} do assert(map:FindFirstChild(name)) end
 assert(game:GetService("ReplicatedStorage").Courier:IsA("RemoteEvent"))
 
-assert(props["Экспресс"]==1)
+local train=game:GetService("ReplicatedStorage")["Экспресс"]
+assert(train.PrimaryPart and not props["Экспресс"])
 for i=1,3 do assert(map["Рекорды"].Display["Place"..i]) end
 assert(map["Вокзал"].CanCollide and map["Заказ"].Parent==map)
 assert(map["Полярный вокзал"].CanCollide)
 local seats=0
-for _,o in map["Движение"]["Экспресс"]:GetChildren() do
+for _,o in train:GetChildren() do
  if o.Name=="Сиденье" then seats+=1 end
 end
 assert(seats==#R.seats)

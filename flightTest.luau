@@ -26,7 +26,7 @@ local events={}
 local p={GetAttribute=function(self,k)return self[k]end,
  GetAttributeChangedSignal=function(self,key) events[key]=signal() return events[key] end,
  CameraMinZoomDistance=.5,CharacterRemoving=signal(),Loaded=true,Character=ch,CharacterAdded=signal(),Name="TestPilot",Phase="Lobby"}
-local services={ReplicatedStorage=rep,RunService=run,Players={LocalPlayer=p},
+local services={ReplicatedStorage=rep,RunService=run,Players={LocalPlayer=p,PlayerAdded=signal(),PlayerRemoving=signal(),GetPlayers=function() return {p} end},
  TweenService={Create=function()return {Play=function()end} end},Debris={AddItem=function()end}}
 local objects={}
 local function obj(k)
@@ -51,12 +51,18 @@ local function prop(name,d)
 end
 local hand,parcel,rotor,planet=prop("Часы",-51),prop("Почта",-24),prop("Ветряк",232),prop("Орбита",1300)
 local train=prop("Экспресс",-132)
+local template={Clone=function() return train end}
+function rep:WaitForChild(name)
+ if name=="Экспресс" then return template end
+ return name=="Route" and R or remote
+end
+function train:Destroy() self.dead=true end
 local timetables,boarding={},{}
 local prompt={}
 local function get(self,name)return self[name] end
 local map={FindFirstChild=get,WaitForChild=get,["Заказ"]={WaitForChild=get,Fragile=prompt},
  ["Винты"]={GetChildren=function()return {rotor}end},
- ["Движение"]={GetChildren=function()return {hand,parcel,planet,train}end}}
+ ["Движение"]={GetChildren=function()return {hand,parcel,planet}end}}
 for world in R.courses do
  timetables[world]={}
  boarding[world]={}
@@ -68,7 +74,7 @@ local now=100
 local workspace={FindFirstChild=get,GetServerTimeNow=function()return now end,WaitForChild=get,["Небесный экспресс"]=map,
  CurrentCamera={CFrame=T(0,69,43)}}
 local gui={Destroying=signal()}
-local env={game={GetService=function(_,k)return services[k]end},task={spawn=function(f,...) f(...) end},
+local env={game={IsLoaded=function()return true end,GetService=function(_,k)return services[k]end},task={spawn=function(f,...) f(...) end},
  script={Parent=gui},require=function(m)return m end,workspace=workspace,Instance={new=obj},
  os={clock=function()return now end},TweenInfo={new=function()return {}end}}
 for _,k in {"Vector3","Color3","Enum","CFrame","NumberSequence","ColorSequence"} do env[k]=r[k] end
@@ -88,6 +94,36 @@ local function frame(dt)
  assert(not h.Jump and h.WalkSpeed==17,"visuals must never control movement")
 end
 local send=remote.OnClientEvent.fire
+local function piece(class,props)
+ props.IsA=function(_,kind)return kind==class end
+ props.Parent=true
+ return props
+end
+local body=piece("BasePart",{LocalTransparencyModifier=.15})
+local name=piece("Humanoid",{DisplayDistanceType=r.Enum.HumanoidDisplayDistanceType.Viewer})
+local hat=piece("BasePart",{LocalTransparencyModifier=0})
+local peer={Character={DescendantAdded=signal(),GetDescendants=function() return {body,name} end},
+ CharacterAdded=signal(),CharacterRemoving=signal(),GetAttribute=p.GetAttribute,changed=signal(),
+ GetAttributeChangedSignal=function(self) return self.changed end,Phase="Lobby"}
+services.Players.PlayerAdded.fire(peer)
+assert(body.LocalTransparencyModifier==.15)
+peer.Phase="Train"
+peer.changed.fire()
+peer.Character.DescendantAdded.fire(hat)
+assert(body.LocalTransparencyModifier==1 and hat.LocalTransparencyModifier==1)
+assert(name.DisplayDistanceType==r.Enum.HumanoidDisplayDistanceType.None)
+peer.Phase="Lobby"
+peer.changed.fire()
+assert(body.LocalTransparencyModifier==.15 and hat.LocalTransparencyModifier==0)
+assert(name.DisplayDistanceType==r.Enum.HumanoidDisplayDistanceType.Viewer)
+peer.Phase="Train"
+peer.changed.fire()
+peer.CharacterRemoving.fire()
+assert(body.LocalTransparencyModifier==.15)
+peer.CharacterAdded.fire()
+assert(body.LocalTransparencyModifier==1)
+services.Players.PlayerRemoving.fire(peer)
+assert(body.LocalTransparencyModifier==.15)
 frame(.05)
 local pet,bag,gem,trail=find("Пик"),find("Почтовая сумка"),find("Кристалл"),find("Trail")
 assert(pet.Parent and bag.Parent and countCoins(false)==0)
@@ -116,15 +152,17 @@ for world,course in R.courses do
  assert(boarding[world].Enabled and train.pose==parked)
  p.Phase="Train"
  p.Departure=now+R.boarding
- p.TrainLeaving=p.Departure
+ p.TrainArrival=nil
+ frame(.15)
+ assert(train.Parent and train.pose==parked)
  frame(R.boarding+1)
  assert(not pet.Parent and not bag.Parent)
  assert(not boarding[world].Enabled and parked~=train.pose)
- assert(timetables[world].Text=="Поезд отправился")
+ assert(train.Parent)
  p.Phase="Lobby"
- p.TrainArrival,p.TrainLeaving=nil,nil
+ p.Departure=nil
  frame(.1)
- assert(train.pose.Position.Y<0)
+ assert(not train.Parent)
 end
 p.World=1
 p.Fragile=true

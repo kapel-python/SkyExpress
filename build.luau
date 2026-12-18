@@ -125,6 +125,8 @@ end
 platform(part,neon,new,parent,world)
 require("./biomes")(g,world,require("./depot"),require("./scenery"),require("./aurora"))
 end
+-- Clients clone the carriage only for their own journey.
+parent["Движение"]["Экспресс"].Parent=net
 local secret=geometry(r,R,R,parent,new)
 require("./island")(secret.part,secret.orb,secret.neon,new)
 local bin=r.serializePlace(game)

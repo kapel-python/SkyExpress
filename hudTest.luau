@@ -263,7 +263,7 @@ local function run(w,h,export)
   root.Position=r.Vector3.new(course.origin,63,75)
   calls.Express(.016)
   assert(byName.Mission.Text:find(target.title,1,true))
-  p.Phase="Train" p.SeatX=4
+  p.Phase="Train"
   p.Departure=now+R.boarding
   root.Anchored=true
   paint()
@@ -274,7 +274,7 @@ local function run(w,h,export)
   now=p.Departure+R.travel/2
   paint()
   assert(byName.Clouds.Visible and byName.Clouds.BackgroundTransparency<.01)
-  assert(math.abs(root.CFrame.Position.X-(course.origin+target.origin)/2-4)<.01)
+  assert(math.abs(root.CFrame.Position.X-(course.origin+target.origin)/2)<.01)
   now=p.Departure+R.travel
   p.World=id p.Phase="Lobby" p.Station=0
   root.Anchored=false

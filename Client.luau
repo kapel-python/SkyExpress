@@ -674,7 +674,6 @@ net.OnClientEvent:Connect(function(kind,a,b,c)
  if kind=="face" then task.defer(face)
  elseif kind=="level" then notice("Оба навыка до ур. "..course.level,gold)
  elseif kind=="locked" then notice("Сначала пройди мир "..worldIndex(),gold)
- elseif kind=="full" then notice("Вагон заполнен",gold)
  elseif kind=="fragile" then
   sound(1.37)
   notice("Груз на борту",gold)
@@ -731,14 +730,13 @@ local function journey(now,cam)
  fog=fog*fog*(3-2*fog)
  local dir=if nextIndex()>worldIndex() then 1 else -1
  local x=R.shuttle(worldIndex(),now,departure)
- local seat=attr("SeatX")
- local at=V(x+seat,64,132)
+ local at=V(x,64,132)
  local root=p.Character and p.Character:FindFirstChild("HumanoidRootPart")
- -- Smooth the anchored passenger between replicated physics samples.
- if root and root.Anchored and now<departure+R.travel then root.CFrame=CFrame.new(x+seat,63.65,132) end
+ -- The anchored server character stays at the platform until arrival.
+ if root and root.Anchored and now<departure+R.travel then root.CFrame=CFrame.new(x,63.65,132) end
  if cam then
   local pan=dir*(2*t-1)
-  cam.CFrame=CFrame.lookAt(at+V(pan*(4+speed*18),2+7*speed,-13-speed*19),at+V(-seat*speed,0,0))
+  cam.CFrame=CFrame.lookAt(at+V(pan*(4+speed*18),2+7*speed,-13-speed*19),at)
   cam.FieldOfView=62+speed*18
  end
  mist.Visible=fog>0
@@ -786,7 +784,7 @@ Run:BindToRenderStep("Express",Enum.RenderPriority.Camera.Value+2,function(dt)
  if lastPhase=="Lobby" and root then
   local nearTrain=root.Position.Z>106 and math.abs(root.Position.X-course.origin)<13
   if nearTrain then
-   local docked,status=R.platformStatus(now,attr("TrainArrival"),attr("TrainLeaving"))
+   local docked,status=R.platformStatus(now,attr("TrainArrival"))
    destination.Text="Экспресс   •   "..R.course(nextIndex()).title
    local action=shortcuts and "Удерживай F" or "Удерживай «Сесть в поезд»"
    tip.Text=if nextLocked() then "Сначала пройди мир «"..course.title.."»"

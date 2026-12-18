@@ -49,7 +49,7 @@ local function send(p,kind,...)
  event:FireClient(p,kind,...)
 end
 local function update(p,s)
- for _,key in {"World","Cleared","Departure","SeatX","Phase","Fragile","Falls","Coins","Speed","Jump","Wins","Best","Station","Sparks","Start","Boost","EndTime","Bonus","Earned","Streak","Perfect","PB","SectionSparks"} do
+ for _,key in {"World","Cleared","Departure","Phase","Fragile","Falls","Coins","Speed","Jump","Wins","Best","Station","Sparks","Start","Boost","EndTime","Bonus","Earned","Streak","Perfect","PB","SectionSparks"} do
   p:SetAttribute(key,s[key])
  end
  p.leaderstats["Доставки"].Value=s.Wins
@@ -114,22 +114,13 @@ local records={"Best1800","BestSky","BestTide","BestVolcano","BestAurora1800"}
 local function disembark(p,s,arrived)
  if arrived then s.World=s.World%#R.courses+1 end
  s.Best=s[records[s.World]]
- s.SeatX,s.Departure=nil,nil
+ s.Departure=nil
  s.Phase="Lobby"
  local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid")
  if h then h.Sit=false end
  move(p,s,arrived and -103 or R.start)
  send(p,"restart")
 end
-local function ride(p,s,now)
- if now>=s.Departure+R.travel then disembark(p,s,true) return end
- local x=R.shuttle(s.World,now,s.Departure)
- local ch=p.Character
- local h=ch:FindFirstChildOfClass("Humanoid")
- h.Sit=true
- ch:PivotTo(CFrame.new(x+s.SeatX,63.65,132))
-end
-
 local function recover(p,s)
  if s.Phase=="Train" then disembark(p,s,false) return end
  if s.Phase=="Running" then
@@ -376,7 +367,11 @@ local function tickPlayer(p,s,now,dt)
   update(p,s)
   send(p,"go")
  end
- if s.Phase=="Train" then ride(p,s,now) return end
+ if s.Phase=="Train" then
+  -- Only the passenger renders the trip. Replicate just the destination.
+  if now>=s.Departure+R.travel then disembark(p,s,true) end
+  return
+ end
  local course=R.course(s.World)
  local pos=root.Position
  local x,y,d=pos.X-course.origin,pos.Y-60,-pos.Z
@@ -481,52 +476,35 @@ local function tickPlayer(p,s,now,dt)
   update(p,s)
  end
 end
--- Stations are independent. Keep the train until the last waiting player
--- leaves, using a wider exit zone so a step backwards won't dismiss it.
-local stations={}
-for world in R.courses do stations[world]={} end
-local function dispatch(now)
- for _,stop in stations do stop.wanted=false end
- for p,s in sessions do
-  if not s.ready or s.Phase~="Lobby" or s.trip then s.waiting=nil continue end
+-- Each player owns an independent approach, wait and retreat.
+local function dispatch(p,s,now)
+ local arrival,retreat=s.arrival,s.retreat
+ if s.Phase~="Lobby" or s.trip or s.platformWorld~=s.World then
+  arrival,retreat=nil,nil
+ end
+ s.platformWorld=s.World
+ if s.Phase=="Lobby" and not s.trip then
   local ch=p.Character
   local root=ch and ch:FindFirstChild("HumanoidRootPart")
   local h=ch and ch:FindFirstChildOfClass("Humanoid")
   local pos=root and root.Position
-  local near=s.waiting==s.World
-  if pos and h and h.Health>0 and pos.Y>56 and pos.Y<80
-   and pos.Z>=(near and 98 or 106) and pos.Z<=129
-   and math.abs(pos.X-R.course(s.World).origin)<(near and 20 or 14) then
-   s.waiting=s.World
-   stations[s.World].wanted=true
-  else
-   s.waiting=nil
+  -- Hysteresis lets the player take a step back without losing the train.
+  local near=pos and h and h.Health>0 and pos.Y>56 and pos.Y<80
+   and pos.Z>=(arrival and 98 or 106) and pos.Z<=129
+   and math.abs(pos.X-R.course(s.World).origin)<(arrival and 20 or 14)
+  if retreat and now>=retreat+R.approach then retreat=nil end
+  if near and not arrival then
+   arrival=now+(retreat and now-retreat or R.approach)
+   retreat=nil
+  elseif arrival and not near then
+   retreat=now-math.max(0,arrival-now)
+   arrival=nil
   end
  end
- for _,stop in stations do
-  if stop.departure and now>=stop.departure+R.travel then
-   stop.arrival,stop.departure=nil,nil
-  end
-  -- Reverse an empty approach at the same point on its easing curve.
-  if stop.retreat and now>=stop.retreat+R.approach then stop.retreat=nil end
-  if stop.wanted and not stop.arrival then
-   stop.arrival=now+(stop.retreat and now-stop.retreat or R.approach)
-   stop.retreat=nil
-  elseif stop.arrival and not stop.departure and not stop.wanted then
-   stop.retreat=now-math.max(0,stop.arrival-now)
-   stop.arrival=nil
-  end
- end
- for p,s in sessions do
-  if not s.ready then continue end
-  local stop=stations[s.World]
-  if s.arrival~=stop.arrival or s.leaving~=stop.departure or s.retreat~=stop.retreat then
-   s.retreat=stop.retreat
-   p:SetAttribute("TrainRetreat",s.retreat)
-   s.arrival,s.leaving=stop.arrival,stop.departure
-   p:SetAttribute("TrainArrival",s.arrival)
-   p:SetAttribute("TrainLeaving",s.leaving)
-  end
+ if s.arrival~=arrival or s.retreat~=retreat then
+  s.arrival,s.retreat=arrival,retreat
+  p:SetAttribute("TrainRetreat",retreat)
+  p:SetAttribute("TrainArrival",arrival)
  end
 end
 local elapsed=0
@@ -534,8 +512,12 @@ Run.Heartbeat:Connect(function(dt)
  elapsed+=dt
  if elapsed<.05 then return end
  local now=workspace:GetServerTimeNow()
- for p,s in sessions do if s.ready then tickPlayer(p,s,now,elapsed) end end
- dispatch(now)
+ for p,s in sessions do
+  if s.ready then
+   tickPlayer(p,s,now,elapsed)
+   dispatch(p,s,now)
+  end
+ end
  elapsed=0
 end)
 
@@ -562,8 +544,7 @@ if counter then
  order.Parent=counter
 end
 
--- The prompt is a request. Validate the stop, time, avatar and distance
--- here, and reserve one of the seats until the trip ends or the rider leaves.
+-- Boarding is private, but proximity and unlocks are checked on the server.
 for world in R.courses do
  local destination=world%#R.courses+1
  local dock=map and map:FindFirstChild("Посадка "..world)
@@ -585,24 +566,13 @@ for world in R.courses do
   if not root or not h or h.Health<=0 or (root.Position-dock.Position).Magnitude>9 then return end
   local now=workspace:GetServerTimeNow()
   if destination>s.Cleared+1 then send(p,"locked") return end
-  local stop=stations[world]
-  if not stop.arrival or now<stop.arrival or (stop.departure and now>=stop.departure) then return end
-  local taken={}
-  for _,other in sessions do
-   if other.World==world and other.SeatX then taken[other.SeatX]=true end
-  end
-  for _,seat in R.seats do
-   if not taken[seat] then
-    stop.departure=stop.departure or now+R.boarding
-    s.SeatX,s.Departure=seat,stop.departure
-    s.Phase="Train"
-    apply(p,s)
-    ride(p,s,now)
-    update(p,s)
-    return
-   end
-  end
-  send(p,"full")
+  if s.platformWorld~=world or not s.arrival or now<s.arrival then return end
+  s.Departure=now+R.boarding
+  s.Phase="Train"
+  apply(p,s)
+  h.Sit=true
+  update(p,s)
+  dispatch(p,s,now)
  end)
  prompt.Parent=dock
 end

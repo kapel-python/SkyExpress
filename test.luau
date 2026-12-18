@@ -302,7 +302,7 @@ local function train(world)
  tick(R.approach+.1)
  local arrival=p.TrainArrival
  tick(60)
- assert(p.TrainArrival==arrival and not p.TrainLeaving)
+ assert(p.TrainArrival==arrival)
  stops[dest].Board.Triggered.fire(p)
  assert(p.Phase=="Lobby")
  board(p)
@@ -314,7 +314,7 @@ local function train(world)
  action("Jump")
  assert(p.Phase=="Train" and h.WalkSpeed==0)
  tick(p.Departure-now+R.travel/2)
- assert(math.abs(root.Position.X-(origin+R.course(dest).origin)/2)<.01)
+ assert(root.Position.X==origin and root.Position.Z==125,"server exposed passenger motion")
  tick(R.travel/2)
  assert(p.Phase=="Lobby" and p.World==dest and not h.Sit and not root.Anchored)
  assert(root.Position.X==R.course(p.World).origin and root.Position.Z==103)
@@ -344,7 +344,7 @@ stops[1].Board.Triggered.fire(p)
 assert(p.TrainArrival>now and p.Phase=="Lobby")
 tick(R.approach)
 step(0,3,-101)
-assert(not p.TrainLeaving)
+assert(p.TrainArrival)
 step(0,3,-92)
 assert(not p.TrainArrival and p.TrainRetreat==now)
 step(0,3,-115)
@@ -352,7 +352,7 @@ assert(not p.TrainRetreat and p.TrainArrival==now+.25)
 step(0,3,-92)
 assert(not p.TrainArrival and p.TrainRetreat)
 tick(R.travel+.1)
-assert(not p.TrainArrival and not p.TrainLeaving and not p.TrainRetreat)
+assert(not p.TrainArrival and not p.TrainRetreat)
 step(0,3,-75)
 train(1)
 action("start")
@@ -452,56 +452,40 @@ action("lobby")
 action("home")
 assert(p.Best==77 and p.Cleared==5)
 tick(R.approach+R.travel)
--- A second player can call an independent train at another station.
-local otherRoot={}
-local otherCh=setmetatable({HumanoidRootPart=otherRoot,PivotTo=function(_,cf) otherRoot.Position=cf.Position end},{__index=ch})
+-- Two passengers on the same platform have independent calls and departures.
+local otherRoot,otherHumanoid={},{Health=100}
+local otherCh=setmetatable({HumanoidRootPart=otherRoot,PivotTo=function(_,cf) otherRoot.Position=cf.Position end,
+ FindFirstChildOfClass=function() return otherHumanoid end,
+ WaitForChild=function(_,k) return k=="Humanoid" and otherHumanoid or otherRoot end},{__index=ch})
 local other={ChildAdded=signal(),Name="Peer",FindFirstChildOfClass=p.FindFirstChildOfClass,UserId=62,CharacterAdded=signal(),SetAttribute=p.SetAttribute,Character=otherCh}
 data.pilot_62={Cleared=2}
 players.PlayerAdded.fire(other)
 remote.OnServerEvent.fire(other,"home")
+step(0,3,-125)
+assert(p.TrainArrival and not other.TrainArrival)
 otherRoot.Position=stops[1].Position
-step(0,3,-125)
-local shared=p.TrainArrival
-assert(shared and shared==other.TrainArrival)
+tick(.15)
+local theirs=other.TrainArrival
+assert(theirs>p.TrainArrival)
 step(0,3,-75)
-assert(p.TrainArrival==shared and not p.TrainRetreat)
-players.PlayerRemoving.fire(other)
-data.pilot_62.Cleared=5
-players.PlayerAdded.fire(other)
-otherRoot.Position=stops[5].Position
+assert(p.TrainRetreat and not p.TrainArrival and other.TrainArrival==theirs)
+tick(R.approach+.1)
 step(0,3,-125)
-tick(R.approach+.05)
-stops[5].Board.Triggered.fire(other)
-assert(other.Phase=="Train" and other.SeatX==0)
-tick(.1)
-assert(not p.TrainLeaving)
 stops[1].Board.Triggered.fire(p)
-assert(p.SeatX==0 and p.Departure>other.Departure)
-players.PlayerRemoving.fire(other)
--- Fill the other seats at the same stop. Disconnection frees a seat.
-local passengers={}
-local seats={[p.SeatX]=true}
-for i=1,#R.seats do
- local rider={ChildAdded=signal(),Name="Rider"..i,UserId=i+10,CharacterAdded=signal(),SetAttribute=p.SetAttribute,Character=ch}
- data["pilot_"..rider.UserId]={Cleared=1}
- players.PlayerAdded.fire(rider)
- remote.OnServerEvent.fire(rider,"home")
- root.Position=stops[1].Position
- stops[1].Board.Triggered.fire(rider)
- if i<#R.seats then
-  assert(rider.Phase=="Train" and rider.Departure==p.Departure and not seats[rider.SeatX])
-  seats[rider.SeatX]=true
- else
-  assert(rider.Phase=="Lobby" and events.full==1)
-  players.PlayerRemoving.fire(passengers[1])
-  stops[1].Board.Triggered.fire(rider)
-  assert(rider.SeatX==passengers[1].SeatX)
- end
- passengers[i]=rider
-end
-for _,rider in passengers do players.PlayerRemoving.fire(rider) end
+assert(p.Phase=="Lobby","cannot board a peer's train")
+tick(R.approach+.1)
+stops[1].Board.Triggered.fire(other)
+tick(.2)
+assert(other.Phase=="Train" and p.Phase=="Lobby" and p.TrainArrival)
+stops[1].Board.Triggered.fire(p)
+assert(p.Phase=="Train" and p.Departure>other.Departure)
+tick(other.Departure+R.travel-now+.05)
+assert(other.World==2 and other.Phase=="Lobby" and not otherRoot.Anchored)
+assert(p.World==1 and p.Phase=="Train" and root.Anchored)
 p.CharacterAdded.fire(ch)
 assert(p.Phase=="Lobby" and not root.Anchored and not h.Sit)
+assert(other.World==2 and other.Phase=="Lobby")
+players.PlayerRemoving.fire(other)
 players.PlayerRemoving.fire(p)
 assert(data.pilot_1.Best==32 and data.pilot_1.Best1800==77 and data.pilot_1.BestAurora==38 and data.pilot_1.BestAurora1800==auroraBest)
 print("On-demand trains, round trips, level gate, Aurora course, reset and records OK")

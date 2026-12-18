@@ -250,10 +250,77 @@ task.spawn(function()
  if prompt then prompt.Enabled=not precious end
 end)
 
+-- Hide only remote passengers, including accessories that load after boarding.
+-- Restore the original local settings on arrival, respawn or HUD teardown.
+local peers={}
+local function restore(peer)
+ local state=peers[peer]
+ if not state.character then return end
+ state.added:Disconnect()
+ for object,entry in state.saved do
+  if object.Parent then object[entry.key]=entry.value end
+ end
+ state.character,state.saved,state.added=nil,nil,nil
+end
+local function watch(peer)
+ if peer==player or peers[peer] then return end
+ local state={}
+ peers[peer]=state
+ local function hide(object)
+  if not state.saved or state.saved[object] then return end
+  local key,value
+  if object:IsA("BasePart") then
+   key,value="LocalTransparencyModifier",1
+  elseif object:IsA("Decal") then
+   key,value="Transparency",1
+  elseif object:IsA("Humanoid") then
+   key,value="DisplayDistanceType",Enum.HumanoidDisplayDistanceType.None
+  elseif object:IsA("BillboardGui") or object:IsA("ParticleEmitter") or object:IsA("Trail")
+   or object:IsA("Beam") or object:IsA("Highlight") or object:IsA("Light") then
+   key,value="Enabled",false
+  else
+   return
+  end
+  state.saved[object]={key=key,value=object[key]}
+  object[key]=value
+ end
+ local function sync()
+  local ch=peer.Character
+  if peer:GetAttribute("Phase")~="Train" or not ch then restore(peer) return end
+  if ch==state.character then return end
+  restore(peer)
+  state.character,state.saved=ch,{}
+  state.added=ch.DescendantAdded:Connect(hide)
+  for _,object in ch:GetDescendants() do hide(object) end
+ end
+ state.phase=peer:GetAttributeChangedSignal("Phase"):Connect(sync)
+ state.spawn=peer.CharacterAdded:Connect(sync)
+ state.removal=peer.CharacterRemoving:Connect(function() restore(peer) end)
+ sync()
+end
+local function forget(peer)
+ local state=peers[peer]
+ if not state then return end
+ restore(peer)
+ state.phase:Disconnect()
+ state.spawn:Disconnect()
+ state.removal:Disconnect()
+ peers[peer]=nil
+end
+local joined=players.PlayerAdded:Connect(watch)
+local left=players.PlayerRemoving:Connect(forget)
+for _,peer in players:GetPlayers() do watch(peer) end
+
 -- Scene objects are decorative anchored models. Rotate about their authored pivots.
 local moving={}
 local signs,docks={},{}
 local train
+task.spawn(function()
+ if not game:IsLoaded() then game.Loaded:Wait() end
+ local template=rep:WaitForChild("Экспресс")
+ local model=template:Clone()
+ train={model=model,cf=model:GetPivot()}
+end)
 task.spawn(function()
  local map=workspace:WaitForChild("Небесный экспресс",20)
  if not map then return end
@@ -269,7 +336,7 @@ task.spawn(function()
    for _,m in group:GetChildren() do
     if m:IsA("Model") and m.PrimaryPart then
      local prop={model=m,cf=m:GetPivot(),kind=m.Name}
-     if m.Name=="Экспресс" then train=prop else table.insert(moving,prop) end
+     table.insert(moving,prop)
     end
    end
   end
@@ -278,7 +345,7 @@ end)
 local function scenery(pos,now,serverTime)
  for world,sign in signs do
   local here=world==math.max(1,attr("World"))
-  local docked,label=R.platformStatus(serverTime,here and attr("TrainArrival") or 0,attr("TrainLeaving"))
+  local docked,label=R.platformStatus(serverTime,here and attr("TrainArrival") or 0)
   if world<#R.courses and attr("Cleared")<world then
    label="Сначала заверши рейс • "..R.course(world).title
    docked=false
@@ -466,9 +533,9 @@ local function animate(dt)
  if train and math.abs(root.Position.Z-132)<300 then
   local world=math.max(1,attr("World"))
   local arrival,retreat=attr("TrainArrival"),attr("TrainRetreat")
-  local departure=nextPhase=="Train" and attr("Departure") or attr("TrainLeaving")
+  local departure=nextPhase=="Train" and attr("Departure") or 0
   local x
-  if departure>0 and serverTime>=departure then
+  if departure>0 then
    x=R.shuttle(world,serverTime,departure)
   elseif arrival>0 or retreat>0 then
    local distance=arrival>0 and arrival-serverTime or serverTime-retreat
@@ -476,9 +543,9 @@ local function animate(dt)
    local direction=world==#R.courses and -1 or 1
    x=R.course(world).origin-direction*132*remaining^2
   end
-  if not train.placed or x~=train.offset then
-   train.placed=true
-   train.model:PivotTo(train.cf*(x and T(x,0,0) or T(0,-500,0)))
+  if x~=train.offset then
+   if x then train.model:PivotTo(train.cf*T(x,0,0)) end
+   train.model.Parent=x and folder or nil
    train.offset=x
   end
  end
@@ -497,6 +564,10 @@ end
 run:BindToRenderStep("ExpressFlight",Enum.RenderPriority.Camera.Value+3,animate)
 gui.Destroying:Connect(function()
  if scene then scene.stop() end
+ joined:Disconnect()
+ left:Disconnect()
+ for peer in peers do forget(peer) end
+ if train then train.model:Destroy() end
  removal:Disconnect()
  run:UnbindFromRenderStep("ExpressFlight")
  pet:Destroy()

@@ -150,8 +150,8 @@ function R.liftPeriod(position)
  return nil
 end
 
--- The first rider starts the boarding countdown. Empty trains have no timer.
-R.approach,R.boarding,R.travel=1.15,2.5,4
+-- A short pause lets the passenger camera settle before departure.
+R.approach,R.boarding,R.travel=1.15,.75,4
 R.seats={0,-4,4,-8,8}
 function R.shuttle(world,now,departure)
  local t=math.clamp((now-departure)/R.travel,0,1)
@@ -159,12 +159,10 @@ function R.shuttle(world,now,departure)
  local start=R.course(world).origin
  return start+(R.course(world%#R.courses+1).origin-start)*u
 end
-function R.platformStatus(now,arrival,departure)
+function R.platformStatus(now,arrival)
  if arrival==0 then return false,"Подойди к перрону" end
  if now<arrival then return false,"Поезд прибывает" end
- if departure==0 then return true,"Поезд ждёт • посадка" end
- if now>=departure then return false,"Поезд отправился" end
- return true,"Отправление через "..math.ceil(departure-now).." с"
+ return true,"Поезд ждёт • посадка"
 end
 
 -- The same deck boundaries drive the physical track and the trail of sparks.
