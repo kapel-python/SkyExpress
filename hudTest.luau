@@ -110,7 +110,7 @@ local function run(w,h,export)
  local function layout()
   check()
   local active={}
-  for _,n in {"Route","Resources","Speed","Jump","Dispatch","Itinerary","Fragile","Leave","Signal","Finish"} do
+  for _,n in {"Route","Resources","Speed","Jump","Dispatch","Itinerary","Fragile","Home","Leave","Signal","Finish"} do
    if not byName[n].Visible then continue end
    local l,t,x,b=bounds(n)
    assert(l>=0 and t>=0 and x<=w and b<=h,n.." offscreen")
@@ -220,41 +220,80 @@ local function run(w,h,export)
  remote.OnClientEvent.fire("depot")
  key("E")
  assert(requests[7]=="start")
- p.World=1 now=100
+ p.World=1
  root.Position=r.Vector3.new(0,63,122)
  paint()
- assert(byName.Mission.Text:find("Удерживай"))
- root.Position=r.Vector3.new(0,63,75)
- calls.Express(.016)
- assert(byName.Mission.Text:find("Аврору"))
- p.Phase="Train" p.SeatX=4
- now=100 p.Departure=106
- root.Anchored=true
- paint()
- layout()
- assert(not byName.Dispatch.Visible and not byName.Clouds.Visible)
- key("E") key("Q") key("Z")
+ assert(byName.Mission.Text:find("Сначала"))
+ remote.OnClientEvent.fire("locked")
+ assert(not byName.Home.Visible)
+ byName.ReturnHome.Activated.fire()
  assert(#requests==7)
- now=109
- paint()
- assert(byName.Clouds.Visible and byName.Clouds.BackgroundTransparency<.01)
- assert(math.abs(root.CFrame.Position.X-R.aurora.origin/2-4)<.01)
- now=112
- p.World=2 p.Phase="Lobby"
- root.Anchored=false
- paint()
- layout()
- assert(not byName.Clouds.Visible and services.Lighting.ClockTime==18.95)
- p.Phase="Running" p.Station=4 p.Start=100
- paint()
- assert(byName.Mission.Text==R.aurora.missions[5])
- layout()
- p.Phase="Finished" p.Sparks=70 p.Station=5 p.EndTime=40
- paint()
- layout()
- assert(byName.Finish.Visible)
+ for world,course in R.courses do
+  local id=world%#R.courses+1
+  local target=R.course(id)
+  now=(world-1+#R.courses*3)*(R.travel+R.dwell)
+  p.World=world p.Cleared=world p.Phase="Lobby"
+  root.Position=r.Vector3.new(course.origin,63,122)
+  paint()
+  assert(byName.WorldName.Text:find(course.title,1,true))
+  assert(byName.Destination.Text:find(target.title,1,true))
+  assert(byName.Mission.Text:find("Удерживай"))
+  root.Position=r.Vector3.new(course.origin,63,75)
+  calls.Express(.016)
+  assert(byName.Mission.Text:find(target.title,1,true))
+  p.Phase="Train" p.SeatX=4
+  p.Departure=now+R.dwell
+  root.Anchored=true
+  paint()
+  layout()
+  assert(not byName.Dispatch.Visible and not byName.Clouds.Visible and not byName.Home.Visible)
+  key("E") key("Q") key("Z")
+  assert(#requests==7+world-1)
+  now=p.Departure+R.travel/2
+  paint()
+  assert(byName.Clouds.Visible and byName.Clouds.BackgroundTransparency<.01)
+  assert(math.abs(root.CFrame.Position.X-(course.origin+target.origin)/2-4)<.01)
+  now=p.Departure+R.travel
+  p.World=id p.Phase="Lobby" p.Station=0
+  root.Anchored=false
+  root.Position=r.Vector3.new(target.origin,63,75)
+  paint()
+  layout()
+  assert(not byName.Clouds.Visible)
+  if id==#R.courses then assert(services.Lighting.ClockTime==18.95) end
+  assert(byName.Home.Visible==(id>1))
+  if id>1 then
+   assert(byName.Destination.Text:find("ур. "..target.level,1,true))
+   p.CandyTrip=-1
+   paint()
+   key("E") key("Z") key("X")
+   byName.ReturnHome.Activated.fire()
+   assert(not byName.Home.Visible and #requests==7+world-1)
+   p.CandyTrip=0
+   paint()
+   byName.ReturnHome.Activated.fire()
+   assert(requests[#requests]=="home")
+  end
+  p.Speed=target.level p.Jump=target.level
+  p.Phase="Running" p.Station=4 p.Start=now
+  paint()
+  assert(byName.Mission.Text==target.missions[5])
+  layout()
+  p.Phase="Finished" p.Sparks=70 p.Station=target.count p.EndTime=40
+  paint()
+  layout()
+  assert(byName.Finish.Visible and not byName.Prize.Visible)
+  p.Cleared=math.max(p.Cleared,id)
+  paint()
+  assert(byName.Prize.Visible==(id==#R.courses))
+  if byName.Prize.Visible then
+   assert(byName.Unlock.Text:find(R.candy,1,true) and byName.Prize.Rotation==-30)
+  else
+   assert(byName.Unlock.Text:find(R.course(id%#R.courses+1).title,1,true))
+  end
+ end
 end
 for _,size in {{1280,720},{844,390},{917,413},{640,315},{667,320},{1024,461},{430,880},{768,1024},{320,480},{375,720},{320,515},{568,270},{480,640},{540,865},{1920,1080}} do
  run(size[1],size[2],require("@lune/process").args[1]=="export")
 end
-print("HUD layouts, keyboard, touch, lobby, countdown, manual race, fragile cargo, finish + replay OK")
+print("HUD layouts, keyboard, touch, lobby, countdown, manual race, fragile cargo, 5 train legs, home, prize, finish + replay OK")

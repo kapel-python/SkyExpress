@@ -49,7 +49,7 @@ local function send(p,kind,...)
  event:FireClient(p,kind,...)
 end
 local function update(p,s)
- for _,key in {"World","Departure","SeatX","Phase","Fragile","Falls","Coins","Speed","Jump","Wins","Best","Station","Sparks","Start","Boost","EndTime","Bonus","Earned","Streak","Perfect","PB","SectionSparks"} do
+ for _,key in {"World","Cleared","Departure","SeatX","Phase","Fragile","Falls","Coins","Speed","Jump","Wins","Best","Station","Sparks","Start","Boost","EndTime","Bonus","Earned","Streak","Perfect","PB","SectionSparks"} do
   p:SetAttribute(key,s[key])
  end
  p.leaderstats["Доставки"].Value=s.Wins
@@ -109,9 +109,11 @@ local function move(p,s,depth)
  update(p,s)
  send(p,"face")
 end
+-- The legacy Aurora record belongs to a 900 m layout. Preserve it separately.
+local records={"Best1800","BestSky","BestTide","BestVolcano","BestAurora1800"}
 local function disembark(p,s,arrived)
- if arrived then s.World=3-s.World end
- s.Best=if s.World==2 then s.BestAurora else s.Best1800
+ if arrived then s.World=s.World%#R.courses+1 end
+ s.Best=s[records[s.World]]
  s.SeatX,s.Departure=nil,nil
  s.Phase="Lobby"
  local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid")
@@ -150,9 +152,9 @@ local function save(p,s)
  pending+=1
  while s.saving do task.wait(.1) end
  s.saving=true
- -- Times on the original six-stage route and on this route are not comparable.
- local record={Coins=s.Coins,Speed=s.Speed,Jump=s.Jump,Best=s.legacyBest,Best1800=s.Best1800,BestAurora=s.BestAurora,
-  Wins=s.Wins,Stamp=DateTime.now().UnixTimestampMillis}
+ local record={Coins=s.Coins,Speed=s.Speed,Jump=s.Jump,Best=s.legacyBest,BestAurora=s.BestAurora,
+  Cleared=s.Cleared,Wins=s.Wins,Stamp=DateTime.now().UnixTimestampMillis}
+ for _,key in records do record[key]=s[key] end
  local ok=false
  for i=1,3 do
   local committed
@@ -175,20 +177,39 @@ end
 local function validProfile(data)
  if data==nil then return true end
  if type(data)~="table" then return false end
- for _,key in {"Coins","Wins","Speed","Jump","Best","Best1800","BestAurora"} do
+ for _,key in {"Coins","Wins","Speed","Jump","Best","BestAurora","Cleared",table.unpack(records)} do
   local value=data[key]
   if value~=nil then
    if type(value)~="number" or not (value>=0 and value<math.huge) then return false end
+   if key=="Cleared" and (value%1~=0 or value>#R.courses) then return false end
    if (key=="Speed" or key=="Jump") and value%1~=0 then return false end
   end
  end
  return true
 end
+-- Roblox replaces Backpack on respawn. Grant only the server-created tool,
+-- whether the profile or the backpack becomes available first.
+local function grantCandy(p,s)
+ if s.Cleared<#R.courses then return end
+ local bag=p:FindFirstChildOfClass("Backpack")
+ if not bag or (s.tool and (s.tool.Parent==bag or (p.Character and s.tool.Parent==p.Character))) then return end
+ local tool=Instance.new("Tool")
+ tool.Name=R.candy
+ tool.RequiresHandle=false
+ tool.CanBeDropped=false
+ tool.ToolTip="Радужка • путешествие на секретный остров и обратно"
+ s.tool=tool
+ tool.Parent=bag
+end
 local function join(p)
  if sessions[p] then return end
- local s={World=1,Best1800=0,BestAurora=0,Coins=0,Speed=0,Jump=0,Wins=0,Best=0,legacyBest=0,last=R.start,joined=DateTime.now().UnixTimestampMillis,id=game:GetService("HttpService"):GenerateGUID(false)}
+ local s={World=1,Cleared=0,BestAurora=0,Coins=0,Speed=0,Jump=0,Wins=0,Best=0,legacyBest=0,last=R.start,joined=DateTime.now().UnixTimestampMillis,id=game:GetService("HttpService"):GenerateGUID(false)}
+ for _,key in records do s[key]=0 end
  sessions[p]=s
  reset(s)
+ p.ChildAdded:Connect(function(child)
+  if child:IsA("Backpack") and sessions[p]==s then grantCandy(p,s) end
+ end)
  local stats=Instance.new("Folder")
  stats.Name="leaderstats"
  for _,n in {"Монеты","Доставки"} do
@@ -205,7 +226,7 @@ local function join(p)
   local root=ch:WaitForChild("HumanoidRootPart",10)
   local h=ch:WaitForChild("Humanoid",10)
   if root and h and ch==p.Character and sessions[p]==s then
-   if s.ready then recover(p,s) else h.WalkSpeed=0 end
+   if s.ready then recover(p,s) grantCandy(p,s) else h.WalkSpeed=0 end
   end
  end
  p.CharacterAdded:Connect(spawn)
@@ -219,15 +240,18 @@ local function join(p)
    s.Speed=math.clamp(data.Speed or 0,0,R.max)
    s.Jump=math.clamp(data.Jump or 0,0,R.max)
    s.legacyBest=data.Best or 0
-   s.Best1800=data.Best1800 or 0
+   s.Cleared=data.Cleared or 0
+   for _,key in records do s[key]=data[key] or 0 end
    s.BestAurora=data.BestAurora or 0
-   s.Best=s.Best1800
+   s.World=math.min(s.Cleared+1,#R.courses)
+   s.Best=s[records[s.World]]
   end
   s.persist=ok
   p:SetAttribute("NoSave",not ok)
   s.ready=true
   update(p,s)
   move(p,s)
+  grantCandy(p,s)
   p:SetAttribute("Loaded",true)
   showRecords()
  end
@@ -275,10 +299,14 @@ event.OnServerEvent:Connect(function(p,action)
  if action=="start" and s.Phase=="Lobby" then
   local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid")
   if not h or h.Health<=0 or not p.Character:FindFirstChild("HumanoidRootPart") then return end
-  if s.World==2 and not R.qualified(s.Speed,s.Jump) then send(p,"level") return end
+  if s.World>s.Cleared+1 then send(p,"locked") return end
+  if not R.qualified(s.Speed,s.Jump,s.World) then send(p,"level") return end
   s.Phase="Countdown"
   s.Start=workspace:GetServerTimeNow()+3
   move(p,s)
+ elseif action=="home" and s.World>1 and s.Phase=="Lobby" then
+  s.World=1
+  disembark(p,s,false)
  elseif action=="Speed" or action=="Jump" then
   if immobilized(s) then return end
   local cost=R.cost(s[action])
@@ -296,6 +324,11 @@ event.OnServerEvent:Connect(function(p,action)
   send(p,"restart")
  elseif action=="return" and s.Phase=="Running" then recover(p,s) end
 end)
+local function landOnIsland(ch,root)
+ ch:PivotTo(CFrame.new(R.islandX,64,12))
+ root.AssemblyLinearVelocity=Vector3.zero
+ root.AssemblyAngularVelocity=Vector3.zero
+end
 local function tickPlayer(p,s,now,dt)
  local ch=p.Character
  local h=ch and ch:FindFirstChildOfClass("Humanoid")
@@ -308,9 +341,11 @@ local function tickPlayer(p,s,now,dt)
  local tool=ch:FindFirstChild(R.candy)
  if tool and tool:IsA("Tool") then
   h:UnequipTools()
+ end
+ if tool and tool==s.tool and s.Cleared==#R.courses then
   if s.trip==-1 then move(p,s) return end
   if not s.trip and not immobilized(s) and not root.Anchored
-    and root.Position.Y>=60 and root.Position.Y<90 and math.abs(root.Position.X-R.course(s.World).origin)<48 then
+    and root.Position.Y>=58 and root.Position.Y<90 and math.abs(root.Position.X-R.course(s.World).origin)<48 then
    s.trip=now
    root.Anchored=true
    p:SetAttribute("CandyTrip",now)
@@ -320,16 +355,15 @@ local function tickPlayer(p,s,now,dt)
   local pos=root.Position
   if s.trip>0 then
    if now>=s.trip+R.swallow then
-    ch:PivotTo(CFrame.new(R.islandX,64,12))
-    root.AssemblyLinearVelocity=Vector3.zero
-    root.AssemblyAngularVelocity=Vector3.zero
+    landOnIsland(ch,root)
     root.Anchored=false
-    h.WalkSpeed=16
+    h.WalkSpeed=R.speed(s.Speed)
     s.trip=-1
     p:SetAttribute("CandyTrip",-1)
    end
-  elseif pos.Y<53 or math.abs(pos.X-R.islandX)>26 or math.abs(pos.Z)>26
-    or (math.abs(pos.X-R.islandX)<4 and math.abs(pos.Z+15)<2.5) then
+  elseif pos.Y<53 or math.abs(pos.X-R.islandX)>78 or math.abs(pos.Z)>92 then
+   landOnIsland(ch,root)
+  elseif math.abs(pos.X-R.islandX)<4 and math.abs(pos.Z+15)<2.5 then
    move(p,s)
   end
   return
@@ -348,7 +382,7 @@ local function tickPlayer(p,s,now,dt)
  local x,y,d=pos.X-course.origin,pos.Y-60,-pos.Z
  if s.Phase=="Lobby" then
   local platform=math.abs(x)<=8 and d>=-128
-  local halfWidth=if s.World==2 then 31 else 47
+  local halfWidth=if s.World>1 then 31 else 47
   if y< -8 or math.abs(x)>halfWidth or (d< -121 and not platform) then
    move(p,s)
   elseif d> -40 then
@@ -373,7 +407,8 @@ local function tickPlayer(p,s,now,dt)
   return between or (math.abs(d-depth)<reachD and math.abs(x-across)<reachX and math.abs(y-up)<reachY)
  end
  if s.Boost~=0 and now>=s.Boost then s.Boost=0 apply(p,s) update(p,s) end
- if math.abs(x)>16.5 or y<0 or y>22 then return end
+ -- Tide and Volcano descend up to four studs below the station floor.
+ if math.abs(x)>16.5 or y< -2 or y>22 then return end
  for j,at in course.boosts do
   local lane=course.boostX(j)
   if not s.pads[j] and near(at,lane,2.5,4.5,2.5,5.1) then
@@ -426,12 +461,18 @@ local function tickPlayer(p,s,now,dt)
    s.PB=s.Best==0 or s.EndTime<s.Best
    if s.PB then
     s.Best=s.EndTime
-    if s.World==2 then s.BestAurora=s.Best else s.Best1800=s.Best showRecords() end
+    s[records[s.World]]=s.Best
+    if s.World==1 then showRecords() end
    end
    s.Bonus=payout+math.min(300,25*s.Wins)+(s.Fragile and R.fragileBonus or 0)
    pay(s,s.Bonus)
    s.Boost=0
    apply(p,s)
+   if s.World==s.Cleared+1 then
+    s.Cleared=s.World
+    grantCandy(p,s)
+    task.spawn(save,p,s)
+   end
    if R.hats[s.Wins] then send(p,"skin",R.hats[s.Wins]) end
   else
    pay(s,payout)
@@ -474,12 +515,13 @@ end
 
 -- The prompt is a request. Validate the stop, time, avatar and distance
 -- here, and reserve one of the seats until the trip ends or the rider leaves.
-for world,name in {"Посадка","Посадка Аврора"} do
- local dock=map and map:FindFirstChild(name)
+for world in R.courses do
+ local destination=world%#R.courses+1
+ local dock=map and map:FindFirstChild("Посадка "..world)
  if not dock then continue end
  local prompt=Instance.new("ProximityPrompt")
  prompt.Name="Board"
- prompt.ObjectText="Экспресс  •  "..R.course(3-world).title
+ prompt.ObjectText="Экспресс  •  "..R.course(destination).title
  prompt.ActionText="Сесть в поезд"
  prompt.KeyboardKeyCode=Enum.KeyCode.F
  prompt.RequiresLineOfSight=false
@@ -493,6 +535,7 @@ for world,name in {"Посадка","Посадка Аврора"} do
   local h=ch and ch:FindFirstChildOfClass("Humanoid")
   if not root or not h or h.Health<=0 or (root.Position-dock.Position).Magnitude>9 then return end
   local now=workspace:GetServerTimeNow()
+  if destination>s.Cleared+1 then send(p,"locked") return end
   local open,left=R.schedule(world,now)
   if not open then send(p,"waitTrain",math.ceil(left)) return end
   local taken={}
@@ -522,5 +565,5 @@ for _,block in (lifts and lifts:GetChildren() or {}) do
  local period=R.liftPeriod(block.CFrame.Position)
  if not period then continue end
  local cycle=TweenInfo.new(period/2,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true)
- tween:Create(block,cycle,{CFrame=block.CFrame*CFrame.new(0,-2.1,0)}):Play()
+ tween:Create(block,cycle,{CFrame=block.CFrame*CFrame.new(0,-2.1,0),Color=Color3.fromHex("0BBB9A")}):Play()
 end

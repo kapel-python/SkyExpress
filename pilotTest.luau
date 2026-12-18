@@ -9,11 +9,16 @@ for _,script in {"Client","Flight"} do
  end
 end
 
-for _,course in {R,R.aurora} do
-local level=course.level or 0
+assert(#R.courses==5 and R.course(1)==R and R.course(5)==R.aurora)
+local longest=0
+for world,course in R.courses do
+local level=course.level
+assert(R.course(world)==course and level==4*(world-1) and course.origin==1080*(world-1))
+assert(R.qualified(level,level,world) and not R.qualified(level-1,R.max,world) and not R.qualified(R.max,level-1,world))
+local maxGap=0
 assert(#course.stages==course.count and #course.names==course.count+1 and #course.missions==course.count)
 assert(#course.items==14*course.count and #course.boosts==2*course.count)
-assert(R.max>=20 and course.count==(level==0 and 10 or 5))
+assert(R.max>=20 and course.count==10 and #course.colors==course.count)
 local trials,gaps,hurdles,gates=0,0,0,0
 local function range(v,h,rise)
  local vy=math.sqrt(2*R.gravity*h)
@@ -24,7 +29,8 @@ for i,stage in course.stages do
  local decks=stage.decks
  assert(#decks>=2 and decks[1].from==0 and decks[#decks].to==R.length)
  for _,deck in decks do
-  assert(deck.to-deck.from>=(level==0 and 16 or 15) and math.abs(deck.x)+deck.width/2<=16)
+  assert(deck.y>=0 and deck.y+R.jump(R.max)+3<=22,"outside server pickup zone")
+  assert(deck.to-deck.from>=(level==0 and 16 or 15) and math.abs(deck.x)+deck.width/2<=16,course.title.." stage "..i.." deck length "..(deck.to-deck.from))
  end
  local section=1
  local previous=0
@@ -36,6 +42,7 @@ for i,stage in course.stages do
   assert(spark.high==(b.lane==nil))
   if b.gap then
    gaps+=1
+   maxGap=math.max(maxGap,b.gap)
    section+=1
    local to=decks[section]
    assert(math.abs(to.from-from.to-b.gap)<.001)
@@ -48,6 +55,9 @@ for i,stage in course.stages do
    continue
   else
    hurdles+=1
+   if b.period then
+    assert(R.liftPeriod({X=course.origin+from.x,Z=-base-b.at})==b.period)
+   end
   end
   -- Ballistic clearance for each obstacle, not a timed playthrough.
   -- Faster couriers can release forward input in midair to land sooner.
@@ -59,7 +69,7 @@ for i,stage in course.stages do
       local reach=range(v,h,decks[section].y-from.y)
       -- Include a stud at each edge, even for an unupgraded courier.
       assert(reach>=b.gap+2,"gap "..b.gap.." in stage "..i)
-      if level>0 then assert(b.gap>range(R.speed(0),R.jump(0),0)) end
+      if world>=3 then assert(b.gap>range(R.speed(0),R.jump(0),0)) end
      else
       -- Half-depth of the load, avatar radius and half a frame at 20 fps.
       local dt=2/v+.025
@@ -96,7 +106,9 @@ for i,stage in course.stages do
   assert(at-5>=deck.from and at+5<=deck.to and deck.y==0 and math.abs(course.boostX(j))+4<=deck.width/2)
  end
 end
-if level==0 then assert(gaps>=30 and gates>=4 and hurdles>=4)
-else assert(gaps==17 and gates==1 and hurdles==2) end
-print("Manual course:",gaps,"gaps,",hurdles,"hurdles,",gates,"gates,",trials,"clearance checks")
+assert(gaps>=30 and gates>=4 and hurdles>=4)
+assert(maxGap>longest)
+if level>0 then assert(maxGap>range(R.speed(0),R.jump(0),0)) end
+longest=maxGap
+print("Manual course:",course.title,gaps,"gaps,",hurdles,"hurdles,",gates,"gates,",trials,"clearance checks")
 end

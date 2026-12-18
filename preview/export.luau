@@ -4,6 +4,8 @@ local w=game:GetService("Workspace")
 -- Rebuild the local scene for the offline viewer from the embedded modules.
 local luau=require("@lune/luau")
 local client=game:GetService("StarterGui").ExpressHUD:FindFirstChild("Landscape")
+local world=tonumber(process.args[2]) or 1
+local items
 if client then
  local R=luau.load(game:GetService("ReplicatedStorage").Route.Source)()
  local geometry=luau.load(client.Geometry.Source)()
@@ -14,10 +16,18 @@ if client then
   o.Parent=parent
   return o
  end
- for i,course in {R,R.aurora} do
+ local course=R.courses and R.course(world) or R
+ items=course.items
+ for _,item in items do item.x+=course.origin end
+ do
   local g=geometry(r,R,course,w,new)
   g.details()
-  luau.load((i==1 and client.scenery or client.aurora).Source)()(g)
+  if client:FindFirstChild("biomes") then
+   luau.load(client.Track.Source)()(g,world)
+   luau.load(client.biomes.Source)()(g,world,nil,luau.load(client.scenery.Source)(),luau.load(client.aurora.Source)())
+  else
+   luau.load(client.scenery.Source)()(g)
+  end
  end
 end
 local data={parts={},signs={},sphereMeshes=0}
@@ -45,6 +55,6 @@ for _,o in w:GetDescendants() do
  end
 end
 local R=require("../Route")
-data.items=R.items
+data.items=items or R.items
 fs.writeFile('scene.json',serde.encode("json",data))
 print(#data.parts,#data.signs,#data.items,data.sphereMeshes,"sphere meshes")

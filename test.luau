@@ -23,11 +23,12 @@ local services={Players=players,RunService=run,ReplicatedStorage=rep,DataStoreSe
 end},HttpService={GenerateGUID=function() return "id" end}}
 local now=100
 local counter={Position=V(23,62.7,61)}
-local stops={{Position=V(0,62.6,125)},{Position=V(R.aurora.origin,62.6,125)}}
+local stops={}
+for i,c in R.courses do stops[i]={Position=V(c.origin,62.6,125)} end
 local cycles=0
 local lifts={GetChildren=function()
  local blocks={}
- for _,course in {R,R.aurora} do
+ for _,course in R.courses do
   for i,stage in course.stages do
    for _,b in ipairs(stage) do
     if b.period then
@@ -40,15 +41,15 @@ local lifts={GetChildren=function()
 end}
 services.TweenService={Create=function(_,_,info,goal)
  assert(info.duration>1 and info.repeatCount==-1 and info.reverse)
- assert(math.abs(goal.CFrame.Position.Y+2.1)<.01)
+ assert(math.abs(goal.CFrame.Position.Y+2.1)<.01 and goal.Color.G>goal.Color.R)
  return {Play=function() cycles+=1 end}
 end}
 local board={FindFirstChild=function(self,k) return self[k] end,Place1={},Place2={},Place3={}}
 local map={FindFirstChild=function(_,name)
  if name=="Рекорды" then return {FindFirstChild=function(_,k) assert(k=="Display") return board end} end
  if name=="Подъёмники" then return lifts end
- if name=="Посадка" then return stops[1] end
- if name=="Посадка Аврора" then return stops[2] end
+ local idx=name:match("^Посадка (%d+)$")
+ if idx then return stops[tonumber(idx)] end
  assert(name=="Заказ")
  return counter
 end}
@@ -65,15 +66,15 @@ local function tweenInfo(duration,_,_,repeatCount,reverse)
  return {duration=duration,repeatCount=repeatCount,reverse=reverse}
 end
 local env={TweenInfo={new=tweenInfo},game=game,workspace=workspace,require=function(m)return m end,DateTime={now=function()return {UnixTimestampMillis=42}end},
- task=t,Instance={new=function()return setmetatable({Triggered=signal()},mt)end},Vector3=r.Vector3,
- CFrame=r.CFrame,Enum=r.Enum,os={clock=function()return now end}}
+ task=t,Instance={new=function(kind)return setmetatable({Triggered=signal(),IsA=function(_,k)return k==kind end},mt)end},Vector3=r.Vector3,
+ CFrame=r.CFrame,Color3=r.Color3,Enum=r.Enum,os={clock=function()return now end}}
 luau.load(source,{environment=env})()
-assert(cycles==4)
+assert(cycles>=4 and cycles==#lifts:GetChildren())
 local h={Health=100}
 local root={}
 local ch={HumanoidRootPart=root,FindFirstChild=function(self,k)return self[k] end,FindFirstChildOfClass=function()return h end,
  WaitForChild=function(_,key)return if key=="Humanoid" then h else root end,PivotTo=function(_,cf)root.Position=cf.Position end}
-local p={Name="Courier",UserId=1,CharacterAdded=signal(),Character=ch,SetAttribute=function(self,k,v)self[k]=v end}
+local p={ChildAdded=signal(),Backpack={},FindFirstChildOfClass=function(self,k)return self[k]end,Name="Courier",UserId=1,CharacterAdded=signal(),Character=ch,SetAttribute=function(self,k,v)self[k]=v end}
 local function action(key)
  now+=.25
  remote.OnServerEvent.fire(p,key)
@@ -110,6 +111,7 @@ local function start()
 end
 
 players.PlayerAdded.fire(p)
+assert(p.Cleared==0 and not p.Backpack[R.candy])
 assert(p.Loaded and p.Phase=="Lobby" and p.Start==0 and root.Position.Z==-R.start)
 assert(h.WalkSpeed==R.speed(0) and h.JumpHeight==R.jump(0) and not h.AutoJumpEnabled)
 action("Speed")
@@ -153,7 +155,7 @@ for i=1,R.count do
 end
 assert(p.Speed>=5 and p.Jump>=5)
 assert(board.Place1.Text:find("Courier") and board.Place2.Text=="")
-local visitor={Name="Express",UserId=2,CharacterAdded=signal(),SetAttribute=p.SetAttribute}
+local visitor={ChildAdded=signal(),Name="Express",UserId=2,CharacterAdded=signal(),SetAttribute=p.SetAttribute}
 data.pilot_2={Best1800=56.14}
 players.PlayerAdded.fire(visitor)
 assert(board.Place1.Text:find("Express") and board.Place1.Text:find("00:56.14",1,true))
@@ -173,6 +175,8 @@ assert(p.Phase=="Lobby" and not root.Anchored and p.Falls==0)
 players.PlayerRemoving.fire(p)
 assert(data.pilot_1.Best1800==best)
 players.PlayerAdded.fire(p)
+assert(p.Cleared==1 and p.World==2 and root.Position.X==R.course(2).origin and not p.Backpack[R.candy])
+action("home")
 assert(p.Coins==money and p.Wins==1 and p.Speed==level and p.Best==best and not p.NoSave)
 
 start()
@@ -246,7 +250,13 @@ local function candyTrip(world,fall)
  assert(root.Position.X==R.islandX and not root.Anchored and p.CandyTrip==-1)
  step(R.islandX,3,0)
  assert(p.Coins==coins and p.World==world and p.CandyTrip==-1)
- step(R.islandX,fall and -9 or 3,fall and 0 or 15)
+ if fall then
+  step(R.islandX+54,3,68)
+  assert(root.Position.X==R.islandX+54 and p.CandyTrip==-1)
+  step(R.islandX,-9,0)
+  assert(root.Position.X==R.islandX and root.Position.Z==12 and p.CandyTrip==-1)
+ end
+ step(R.islandX,3,15)
  assert(p.CandyTrip==0 and root.Position.X==R.course(world).origin and root.Position.Z==-R.start)
  -- Use it on the very next heartbeat, then return using the item itself.
  ch[R.candy]=tool
@@ -261,10 +271,11 @@ local function candyTrip(world,fall)
  tick(.06)
  assert(p.CandyTrip==0 and not root.Anchored and not ch[R.candy])
 end
-local A=R.aurora
+local cycle=(R.dwell+R.travel)*#R.courses
 local function train(world)
+ local dest=world%#R.courses+1
  local origin=R.course(world).origin
- now=math.ceil(now/32)*32+(world-1)*16+1
+ now=math.ceil(now/cycle)*cycle+(world-1)*(R.dwell+R.travel)+1
  local board=stops[world].Board.Triggered.fire
  board(p)
  assert(p.Phase=="Lobby")
@@ -272,7 +283,7 @@ local function train(world)
  assert(root.Position.Z==-R.start)
  step(origin,3,-125)
  assert(root.Position.Z==125)
- stops[3-world].Board.Triggered.fire(p)
+ stops[dest].Board.Triggered.fire(p)
  assert(p.Phase=="Lobby")
  board(p)
  assert(p.Phase=="Train" and h.Sit and root.Anchored)
@@ -283,18 +294,84 @@ local function train(world)
  action("Jump")
  assert(p.Phase=="Train" and h.WalkSpeed==0)
  tick(p.Departure-now+R.travel/2)
- assert(math.abs(root.Position.X-A.origin/2)<.01)
+ assert(math.abs(root.Position.X-(origin+R.course(dest).origin)/2)<.01)
  tick(R.travel/2)
- assert(p.Phase=="Lobby" and p.World==3-world and not h.Sit and not root.Anchored)
+ assert(p.Phase=="Lobby" and p.World==dest and not h.Sit and not root.Anchored)
  assert(root.Position.X==R.course(p.World).origin and root.Position.Z==103)
 end
-data.pilot_1={Coins=50000,Speed=A.level,Jump=A.level-1,Best=32,Best1800=77}
+-- Even a maxed legacy profile has to complete this campaign.
+data.pilot_1={Coins=50000,Speed=20,Jump=20,Best=32,Best1800=77,BestAurora=38,Wins=100}
 players.PlayerAdded.fire(p)
-now=math.ceil(now/32)*32+11
+assert(p.Cleared==0 and not p.Backpack[R.candy])
+now=math.ceil(now/cycle)*cycle+1
+step(0,3,-125)
+stops[1].Board.Triggered.fire(p)
+assert(events.locked and p.Phase=="Lobby")
+ch[R.candy]=tool
+tick(.1)
+assert(not ch[R.candy] and not root.Anchored and (p.CandyTrip or 0)==0)
+players.PlayerRemoving.fire(p)
+data.pilot_1.Cleared=1
+data.pilot_1.Jump=R.course(2).level-1
+players.PlayerAdded.fire(p)
+action("home")
+now=math.ceil(now/cycle)*cycle+R.dwell+1
 step(0,3,-125)
 stops[1].Board.Triggered.fire(p)
 assert(events.waitTrain and p.Phase=="Lobby")
 step(0,3,-75)
+train(1)
+action("start")
+assert(p.Phase=="Lobby" and events.level==1)
+action("home")
+assert(p.World==1 and p.Best==77 and root.Position.X==0 and root.Position.Z==-R.start)
+while p.Jump<R.max do
+ local old=p.Jump
+ action("Jump")
+ assert(p.Jump>old)
+end
+for world=2,#R.courses do
+ train(world-1)
+ local course=R.course(world)
+ assert(p.World==world and p.Best==0 and p.Cleared==world-1 and not p.Backpack[R.candy])
+ start()
+ action("home")
+ assert(p.World==world and p.Phase=="Running")
+ for i=1,course.count do
+  for j=1,14 do
+   local item=course.items[(i-1)*14+j]
+   step(course.origin+item.x,item.y,item.d)
+   local balance=p.Coins
+   step(course.origin+item.x,item.y,item.d)
+   assert(p.Coins==balance)
+  end
+  step(course.origin,3,i*R.length)
+  assert(p.Station==i and p.Perfect==i)
+  if i==1 then
+   step(0,3,200)
+   assert(root.Position.X==course.origin and root.Position.Z==-183 and p.Falls==1)
+  end
+ end
+ assert(p.Sparks==140 and p.Phase=="Finished" and p.Best>0 and p.Wins==99+world)
+ assert(p.Cleared==world and data.pilot_1.Cleared==world)
+ assert((p.Backpack[R.candy]~=nil)==(world==#R.courses))
+ action("again")
+ assert(p.World==world and p.Phase=="Lobby" and p.Sparks==0)
+end
+local auroraBest=p.Best
+train(5)
+assert(p.Best==77)
+players.PlayerRemoving.fire(p)
+p.Backpack={}
+players.PlayerAdded.fire(p)
+assert(p.Cleared==5 and p.Backpack[R.candy] and p.Backpack[R.candy].CanBeDropped==false)
+assert(p.World==5 and p.Best==auroraBest and root.Position.X==R.aurora.origin)
+action("home")
+-- An unrelated tool with the same name must not trigger the reward.
+ch[R.candy]=tool
+tick(.1)
+assert(not root.Anchored and (p.CandyTrip or 0)==0)
+tool=p.Backpack[R.candy]
 candyTrip(1,false)
 ch[R.candy]=tool
 tick(.1)
@@ -304,7 +381,13 @@ h.Health=0
 tick(.1)
 assert(not root.Anchored and p.CandyTrip==0)
 h.Health=100
+p.Backpack={IsA=function(_,k)return k=="Backpack"end}
+p.ChildAdded.fire(p.Backpack)
+local replacement=p.Backpack[R.candy]
+assert(replacement and replacement~=tool)
 p.CharacterAdded.fire(ch)
+assert(p.Backpack[R.candy]==replacement)
+tool=replacement
 tick(3)
 ch[R.candy]=tool
 tick(.1)
@@ -321,13 +404,7 @@ print("Candy reset, re-entry and island return button OK")
 train(1)
 candyTrip(2,true)
 print("Candy, locked actions, island exit, fall, immediate reuse and both terminals OK")
-assert(p.Best==0)
-action("start")
-assert(p.Phase=="Lobby" and events.level==1)
-train(2)
-assert(p.Best==77)
-action("Jump")
-train(1)
+assert(p.Best>0)
 start()
 ch[R.candy]=tool
 tick(.1)
@@ -336,37 +413,21 @@ tick(R.swallow)
 ch[R.candy]=tool
 tick(.1)
 assert(not root.Anchored and not ch[R.candy])
-assert(p.CandyTrip==0 and p.Phase=="Running" and p.World==2 and root.Position.X==A.origin and root.Position.Z==12)
-for i=1,A.count do
- for j=1,14 do
-  local item=A.items[(i-1)*14+j]
-  step(A.origin+item.x,item.y,item.d)
-  local balance=p.Coins
-  step(A.origin+item.x,item.y,item.d)
-  assert(p.Coins==balance)
- end
- step(A.origin,3,i*R.length)
- assert(p.Station==i and p.Perfect==i)
- if i==1 then
-  step(0,3,200)
-  assert(root.Position.X==A.origin and root.Position.Z==-183 and p.Falls==1)
- end
-end
-assert(p.Sparks==70 and p.Phase=="Finished" and p.Best>0 and p.Wins==1)
-local auroraBest=p.Best
-action("again")
-assert(p.World==2 and p.Phase=="Lobby" and p.Sparks==0)
-train(2)
-assert(p.Best==77)
-now=math.ceil(now/32)*32+1
+assert(p.CandyTrip==0 and p.Phase=="Running" and p.World==2 and root.Position.X==R.course(2).origin and root.Position.Z==12)
+action("lobby")
+action("home")
+assert(p.Best==77 and p.Cleared==5)
+now=math.ceil(now/cycle)*cycle+1
 step(0,3,-125)
 stops[1].Board.Triggered.fire(p)
 -- Fill the other seats at the same stop. Disconnection frees a seat.
 local passengers={}
 local seats={[p.SeatX]=true}
 for i=1,#R.seats do
- local rider={Name="Rider"..i,UserId=i+10,CharacterAdded=signal(),SetAttribute=p.SetAttribute,Character=ch}
+ local rider={ChildAdded=signal(),Name="Rider"..i,UserId=i+10,CharacterAdded=signal(),SetAttribute=p.SetAttribute,Character=ch}
+ data["pilot_"..rider.UserId]={Cleared=1}
  players.PlayerAdded.fire(rider)
+ remote.OnServerEvent.fire(rider,"home")
  root.Position=stops[1].Position
  stops[1].Board.Triggered.fire(rider)
  if i<#R.seats then
@@ -384,7 +445,7 @@ for _,rider in passengers do players.PlayerRemoving.fire(rider) end
 p.CharacterAdded.fire(ch)
 assert(p.Phase=="Lobby" and not root.Anchored and not h.Sit)
 players.PlayerRemoving.fire(p)
-assert(data.pilot_1.Best==32 and data.pilot_1.Best1800==77 and data.pilot_1.BestAurora==auroraBest)
+assert(data.pilot_1.Best==32 and data.pilot_1.Best1800==77 and data.pilot_1.BestAurora==38 and data.pilot_1.BestAurora1800==auroraBest)
 print("Train schedule, round trips, level gate, Aurora course, reset and records OK")
 
 -- Start without station props and simulate a read taking longer than the deadline.

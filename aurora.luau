@@ -43,15 +43,6 @@ local ink,white,ice,mint,pink,gold="201C53","F3FAFF","71CEFF","58FFD9","FF92D6",
   end
  end
  if core then
- -- Separate cloud banks intersect the railway between the two stations.
- for j=1,9 do
-  for k=-2,2 do
-   local x=-R.aurora.origin*j/10+17*math.sin(k*2+j)
-   local size=56+7*math.cos(j+k)
-   local y=if j>=3 and j<=7 then 5+7*math.sin(j) else -33
-   orb(x,y,-132+k*33,size,size,size,k%2==0 and white or "DFF4FF").Name="Облачный вал"
-  end
- end
  part("Полярный вокзал",0,-1,-81,60,2,78,"748AC9",true)
  part("Основание",0,-4,-81,56,4,74,ink)
  part("Ковёр",0,0,-81,16,.06,78,"39367D")
@@ -71,7 +62,7 @@ local ink,white,ice,mint,pink,gold="201C53","F3FAFF","71CEFF","58FFD9","FF92D6",
  end
  part("Шлагбаум",0,1.6,-41,32,3.2,1,ink,true)
  sign(0,1.8,-42,24,2.7,"СКОРОСТЬ И ПРЫЖОК   •   "..R.aurora.level.."+",gold)
- sign(0,13,-43,27,4,"АВРОРА   •   900 м",white)
+ sign(0,13,-43,27,4,"АВРОРА   •   "..R.aurora.count*R.length.." м",white)
  wings(0,17,-43,1)
  for j=1,8 do
   part("Роза ветров",0,.08,-75,1.4,.08,14,j%2==0 and ice or white,false,A(0,j*pi/8,0))
@@ -100,9 +91,9 @@ local ink,white,ice,mint,pink,gold="201C53","F3FAFF","71CEFF","58FFD9","FF92D6",
     local y=-8+4*((j+i)%3)
     local s=1.08+.24*((i+j)%3)
     floe(x,y,d,s,c)
-    if i==2 or i==5 and j==1 then
+    if i%5==2 or i%5==0 and j==1 then
      dome(x,y,d,s,c)
-    elseif i==4 then
+    elseif i%5==4 then
      for n=1,24 do
       local a=n*pi/12
       neon(x+16*math.cos(a),y+18+16*math.sin(a),d,4.45,1.55,1.55,c,A(0,0,a+pi/2))

@@ -20,6 +20,10 @@ gui.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
 pcall(function() game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList,false) end)
 
 local function attr(k) return p:GetAttribute(k) or 0 end
+local function worldIndex() return math.clamp(attr("World"),1,#R.courses) end
+local function nextIndex() return worldIndex()%#R.courses+1 end
+local function nextLocked() return nextIndex()>attr("Cleared")+1 end
+local hours={13.7,15,11,17.6,18.95}
 local function new(kind,parent,t)
  local o=Instance.new(kind)
  for k,v in t do o[k]=v end
@@ -223,6 +227,7 @@ local marker=rect(bar,-4,-2,8,8,gold,5)
 local depot=panel(map,186,36,12)
 local capLobby=chick(depot,6,3,.66)
 local depotName=label(depot,42,1,136,18,"Небесный экспресс",white,14)
+depotName.Name="WorldName"
 local departures=label(depot,42,18,136,16,"",mint,12)
 local best=panel(info,126,31,14)
 local record=label(best,5,1,116,29,"",white,13)
@@ -242,6 +247,7 @@ itinerary.AnchorPoint=A(.5,1)
 local board=panel(itinerary,272,51,14)
 local stripe=rect(board,9,10,4,31,mint,2)
 local destination=label(board,19,3,242,22,"",mint,16)
+destination.Name="Destination"
 local tip=label(board,19,25,242,21,"",white,14)
 tip.Name="Mission"
 
@@ -251,6 +257,15 @@ leave.Name="LeaveButton"
 press(leave)
 local leaveLabel=label(leave,4,1,110,23,"",white,15)
 local leaveSub=label(leave,4,23,110,14,"",ice,11)
+local home,hs=layer("Home",118,40)
+local returnHome=rect(home,0,0,118,40,navy,14,0,"TextButton")
+returnHome.Name="ReturnHome"
+press(returnHome)
+label(returnHome,4,1,110,23,"На Землю",mint,15)
+label(returnHome,4,23,110,14,"Вернуться в мир 1",ice,11)
+returnHome.Activated:Connect(function()
+ if phase()=="Lobby" and worldIndex()>1 and attr("CandyTrip")==0 then net:FireServer("home") end
+end)
 local parcel,ps=layer("Fragile",136,42)
 local seal=panel(parcel,136,42,13)
 outline(seal,1.5,gold)
@@ -293,7 +308,7 @@ launch.Activated:Connect(depart)
 leave.Activated:Connect(requestExit)
 Input.InputBegan:Connect(function(key,used)
  if intro and (key.UserInputType==Enum.UserInputType.MouseButton2 or key.UserInputType==Enum.UserInputType.Touch) then intro=nil end
- if used then return end
+ if used or attr("CandyTrip")~=0 then return end
  if key.KeyCode==Enum.KeyCode.E then depart()
  elseif key.KeyCode==Enum.KeyCode.Q then requestExit()
  elseif key.KeyCode==Enum.KeyCode.Z then buy("Speed")
@@ -325,8 +340,38 @@ gem(reward,18,9,1.2,true)
 local earnings=label(reward,61,2,310,30,"",gold,22)
 local bonus=label(reward,61,31,310,20,"",white,14)
 bonus.Name="Bonus"
-local capResult=chick(card,24,249,1)
+local portraitBox=rect(card,24,249,48,44)
+local capResult=chick(portraitBox,0,0,1)
+-- A capsule spins into the results row. It stays there if the player
+-- leaves the card open, without covering the return button on phones.
+local capsule=rect(card,48,271,48,44,nil,nil,-30)
+capsule.Name="Prize"
+capsule.AnchorPoint=A(.5,.5)
+capsule.Visible=false
+local prizeScale=new("UIScale",capsule,{Scale=1})
+local shell=rect(capsule,2,10,44,24,pink,12)
+outline(shell,2)
+local hues={}
+for j,hex in R.spectrum do
+ hues[j]=ColorSequenceKeypoint.new((j-1)/(#R.spectrum-1),C(hex))
+end
+new("UIGradient",shell,{Color=ColorSequence.new(hues),Rotation=0})
+rect(shell,21,0,2,24,ink,1)
+rect(shell,6,4,30,4,white,2).BackgroundTransparency=.32
+local function reveal()
+ capsule.Rotation=-390
+ tween(capsule,.73,{Rotation=-30},Enum.EasingStyle.Back)
+ pop(prizeScale,.06)
+ for j,hex in R.spectrum do
+  local a=math.pi*2*j/#R.spectrum
+  local spark=rect(card,48,271,8,8,C(hex),2,45)
+  spark.AnchorPoint=A(.5,.5)
+  tween(spark,.82,{Position=U(48+46*math.cos(a),271+34*math.sin(a)),Rotation=225,BackgroundTransparency=1})
+  Debris:AddItem(spark,.9)
+ end
+end
 local unlock=label(card,78,250,326,42,"",ink,17)
+unlock.Name="Unlock"
 local retry=tile(card,20,300,384,44,C("9AFFDB"),C("16E49C"),true)
 retry.Name="FinishButton"
 label(retry,9,1,341,42,shortcuts and "Вернуться в депо  [E]" or "Вернуться в депо",ink,21)
@@ -343,7 +388,7 @@ local function placeCards()
  itinerary.Visible=phase()~="Finished" and not (area.Y<304 and lobby)
  dispatch.Position=UDim2.new(.5,0,1,-inset)
  itinerary.Position=UDim2.new(.5,0,1,-inset-(lobby and 10+46*ds.Scale or 0))
- parcel.Position=U(gui.AbsoluteSize.X-11-136*ps.Scale,exit.Position.Y.Offset+(phase()=="Running" and 48*xs.Scale or 0))
+ parcel.Position=U(gui.AbsoluteSize.X-11-136*ps.Scale,exit.Position.Y.Offset+((phase()=="Running" or lobby and worldIndex()>1) and 48*xs.Scale or 0))
 end
 local function resize()
  local w,h=gui.AbsoluteSize.X,gui.AbsoluteSize.Y
@@ -386,6 +431,8 @@ local function resize()
  local edgeY=math.max(topHeight+7,y+44*s+11)
  xs.Scale=infoScale.Scale
  exit.Position=U(w-11-118*xs.Scale,edgeY)
+ hs.Scale=xs.Scale
+ home.Position=exit.Position
  ps.Scale=math.min(infoScale.Scale,(w-32)/262)
  ss.Scale=math.clamp(h/520,.68,1.16)
  local signalY=math.max(h*.34,edgeY+40*ss.Scale)
@@ -440,7 +487,8 @@ local function moneyText(n)
  if n%10>=2 and n%10<=4 then return n.." монеты" end
  return n.." монет"
 end
-local lastPhase,lastStage
+local lastPhase,lastStage,lastWorld
+local seenPrize=false
 local welcomed=false
 local bumpNumber=bounce(number)
 local function countdown(text,color,rate)
@@ -452,8 +500,10 @@ local function countdown(text,color,rate)
  sound(rate)
 end
 local function refresh()
- course=R.course(attr("World"))
- local aurora=course==R.aurora
+ local world=worldIndex()
+ course=R.course(world)
+ local upcoming=R.course(nextIndex())
+ local final=world==#R.courses
  local money,wins=attr("Coins"),attr("Wins")
  wallet.Text=tostring(money)
  for k,u in upgrades do
@@ -484,7 +534,8 @@ local function refresh()
  local fragile=attr("Fragile")==true
  local stage=math.min(i+1,course.count)
  local changed=lastPhase~=mode
- if changed then
+ if not finished then seenPrize=false end
+ if changed or lastWorld~=world then
   disarm()
   signal.Visible=false
   placeCards()
@@ -501,7 +552,7 @@ local function refresh()
   board.Position=U(0,4)
   tween(board,.32,{Position=U(0,0)},Enum.EasingStyle.Back)
  end
- lastPhase,lastStage=mode,stage
+ lastPhase,lastStage,lastWorld=mode,stage,world
  info.Visible=loaded and not finished
  for _,u in upgrades do u.panel.Visible=lobby or running end
  map.Visible=loaded and not finished
@@ -510,6 +561,7 @@ local function refresh()
  track.Visible=not lobby
  sparksBox.Visible=not lobby
  exit.Visible=running
+ home.Visible=lobby and world>1 and attr("CandyTrip")==0
  parcel.Visible=loaded and not finished and fragile
  dispatch.Visible=lobby
  results.Visible=finished
@@ -517,30 +569,30 @@ local function refresh()
  if mode=="Train" then
   stripe.BackgroundColor3=gold
   destination.TextColor3=gold
-  destination.Text="Экспресс   •   "..R.course(3-attr("World")).title
+  destination.Text="Экспресс   •   "..upcoming.title
  elseif not loaded then
   destination.Text="Небесный экспресс"
   tip.Text="Загружаем профиль…"
  elseif lobby then
-  depotName.Text=aurora and "Аврора  •  900 м" or "Небесный экспресс"
-  departures.Text=(aurora and "ЭКСПЕРТ" or "ДЕПО").."   •   Доставок "..wins
+  depotName.Text=world.."/"..#R.courses.."  •  "..course.title
+  departures.Text=(R.length*course.count).." м   •   Доставок "..wins
   if not welcomed then
    welcomed=true
    notice("Добро пожаловать!",mint)
   end
   capLobby(wins)
   record.Text=attr("Best")>0 and "Рекорд  "..clock(attr("Best")) or "Рекорда пока нет"
-  stripe.BackgroundColor3=mint
-  destination.TextColor3=mint
-  destination.Text="Доставь заряд на маяк  •  "..course.count.." этапов"
-  tip.Text=fragile and "Донеси груз без падений" or "↓ За спиной поезд в Аврору"
-  if aurora then
-   destination.Text=if R.qualified(attr("Speed"),attr("Jump")) then "Обсерватория  •  5 этапов"
-    else "Скорость и прыжок  •  ур. "..course.level.."+"
-   tip.Text="↓ Поезд на Небесный вокзал"
-   stripe.BackgroundColor3=pink
-   destination.TextColor3=pink
-  end
+  local ready=R.qualified(attr("Speed"),attr("Jump"),world)
+  local color=ready and mint or gold
+  stripe.BackgroundColor3=color
+  destination.TextColor3=color
+  destination.Text=ready and "Доставь заряд  •  "..course.count.." этапов" or "Скорость и прыжок  •  ур. "..course.level.."+"
+  if not ready and not itinerary.Visible then departures.Text="Оба навыка • ур. "..course.level.."+" end
+  if fragile then tip.Text="Донеси груз без падений"
+  elseif not ready then tip.Text="Улучши оба навыка вверху"
+  elseif nextLocked() then tip.Text="Пройди трассу, чтобы открыть «"..upcoming.title.."»"
+  elseif final and attr("Cleared")<#R.courses then tip.Text="Награда за финиш — Радужка"
+  else tip.Text="↓ Поезд за спиной  •  "..upcoming.title end
  elseif not finished then
   local tint=C(course.colors[stage])
   stripe.BackgroundColor3=tint
@@ -549,7 +601,7 @@ local function refresh()
   destination.Text=course.names[stage+1].."   •   "..(count>=10 and "Бонус за искры" or count.."/10 искр")
   tip.Text=course.missions[stage]
  else
-  headline.Text=aurora and "АВРОРА ЗАЖЖЕНА!" or "МАЯК ЗАЖЖЁН!"
+  headline.Text=final and "АВРОРА ЗАЖЖЕНА!" or "МАЯК ЗАЖЖЁН!"
   summary.Text="Искры "..sparks.."/"..#course.items.."   •   Бонусы "..attr("Perfect").."/"..course.count.."   •   Падения "..attr("Falls")
   finalTime.Text=clock(attr("EndTime"))
   personal.Text=attr("PB")==true and "Новый личный рекорд!" or "Личный рекорд    "..clock(attr("Best"))
@@ -557,9 +609,18 @@ local function refresh()
   bonus.Text=fragile and "В том числе за хрупкий груз  +"..R.fragileBonus or "В том числе за финиш  +"..attr("Bonus")
   capResult(wins)
   local hat=R.hats[wins]
-  if hat then unlock.Text="Новая кепка Пика «"..hat.."»!"
-  elseif wins<5 then unlock.Text="Кепка Пика «"..R.hats[wins<3 and 3 or 5].."» за "..(wins<3 and "3 доставки" or "5 доставок")
-  else unlock.Text="У Пика вся коллекция кепок!" end
+  local prize=final and attr("Cleared")>=#R.courses
+  capsule.Visible=prize
+  portraitBox.Visible=not prize
+  if prize then
+   unlock.Text="Радужка в рюкзаке! Выбери её в депо"
+   if not seenPrize then reveal() seenPrize=true end
+  elseif final then
+   unlock.Text="Все пять миров пройдены!"
+  else
+   local extra=hat and "Кепка «"..hat.."»  •  " or ""
+   unlock.Text=extra.."Дальше на поезде  →  "..upcoming.title
+  end
  end
 end
 -- Batch the per-attribute changes from each server award into one paint.
@@ -598,7 +659,8 @@ end)
 local brokenUntil=0
 net.OnClientEvent:Connect(function(kind,a,b,c)
  if kind=="face" then task.defer(face)
- elseif kind=="level" then notice("Оба навыка до ур. "..R.aurora.level,gold)
+ elseif kind=="level" then notice("Оба навыка до ур. "..course.level,gold)
+ elseif kind=="locked" then notice("Сначала пройди мир "..worldIndex(),gold)
  elseif kind=="waitTrain" then notice("Поезд через "..a.." с",ice)
  elseif kind=="full" then notice("Вагон заполнен",gold)
  elseif kind=="fragile" then
@@ -655,7 +717,7 @@ local function journey(now,cam)
  local speed=math.sin(t*math.pi)
  local fog=math.clamp((speed-.71)/.27,0,1)
  fog=fog*fog*(3-2*fog)
- local dir=if course==R then 1 else -1
+ local dir=if nextIndex()>worldIndex() then 1 else -1
  local x=R.shuttle(now)
  local seat=attr("SeatX")
  local at=V(x+seat,64,132)
@@ -674,7 +736,10 @@ local function journey(now,cam)
   wisp.Position=UDim2.fromScale(((j-1)%7)/5-.1+dir*(.5-t)*.48,.5+side*(.91-.68*fog+.05*math.sin(j+t*8)))
   wisp.BackgroundTransparency=1-.92*fog
  end
- if lighting then lighting.ClockTime=13.7+5.25*x/R.aurora.origin end
+ if lighting then
+  local hour=hours[worldIndex()]
+  lighting.ClockTime=hour+(hours[nextIndex()]-hour)*t*t*(3-2*t)
+ end
  tip.Text=if now<departure then "Отправление через "..math.ceil(departure-now).." с"
   elseif t<.75 then "Сквозь облака   •   "..math.floor(t*100).."%" else "Прибываем на платформу"
 end
@@ -698,7 +763,7 @@ Run:BindToRenderStep("Express",Enum.RenderPriority.Camera.Value+2,function(dt)
  if lastPhase=="Train" then journey(now,cam) return end
  mist.Visible=false
  if lighting then
-  local hour=course==R and 13.7 or 18.95
+  local hour=hours[worldIndex()]
   if math.abs(lighting.ClockTime-hour)>.001 then lighting.ClockTime=hour end
  end
  if cam then
@@ -709,10 +774,11 @@ Run:BindToRenderStep("Express",Enum.RenderPriority.Camera.Value+2,function(dt)
  if lastPhase=="Lobby" and root then
   local nearTrain=root.Position.Z>106 and math.abs(root.Position.X-course.origin)<13
   if nearTrain then
-   local docked,left=R.schedule(attr("World"),now)
-   destination.Text="Экспресс   •   "..R.course(course==R and 2 or 1).title
+   local docked,left=R.schedule(worldIndex(),now)
+   destination.Text="Экспресс   •   "..R.course(nextIndex()).title
    local action=shortcuts and "Удерживай F" or "Удерживай «Сесть в поезд»"
-   tip.Text=(docked and action.."  •  " or "Прибытие через ")..math.ceil(left).." с"
+   tip.Text=if nextLocked() then "Сначала пройди мир «"..course.title.."»"
+    else (docked and action.."  •  " or "Прибытие через ")..math.ceil(left).." с"
   elseif atPlatform then
    refresh()
   end

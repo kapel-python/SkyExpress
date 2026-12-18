@@ -4,7 +4,7 @@ local r=require("@lune/roblox")
 local R=require("./Route")
 local A,pi=r.CFrame.Angles,math.pi
 local sides={-1,1}
-local ink,white,steel,mint,gold="1D295B","FFFEF8","4B59A3","3FFFD3","FFB32A"
+local ink,white,steel,mint,gold="22384C","FFFEF8","227D65","7EFFE7","FFB32A"
 local red,lemon,blue,teal="FF5061","FFDE55","417DF8","04B7AC"
 
 return function(part,orb,pillar,disk,neon,wings,new,parent,motion,parcel,tree)
@@ -18,11 +18,11 @@ return function(part,orb,pillar,disk,neon,wings,new,parent,motion,parcel,tree)
  end
 
  -- Light inlaid marble with a compass at the meeting point.
- part("Вокзал",0,-1,-81,92,2,78,"BCD8F7",true)
+ part("Вокзал",0,-1,-81,92,2,78,"E0EAC3",true)
  part("Фундамент",0,-3.5,-81,91,3,77,steel)
  part("Киль",0,-6,-81,78,2,66,ink)
- for j=-4,4 do part("Шов",10*j,0,-81,.085,.025,78,"97B0E7") end
- for j=1,7 do part("Шов",0,0,-125+j*10,92,.03,.085,"97B0E7") end
+ for j=-4,4 do part("Шов",10*j,0,-81,.085,.025,78,"B1CA91") end
+ for j=1,7 do part("Шов",0,0,-125+j*10,92,.03,.085,"B1CA91") end
  part("Перрон",0,.01,-81,23,.06,78,steel)
  for _,k in sides do
   part("Кант",k*11.2,.04,-81,.52,.06,78,gold)
@@ -72,7 +72,7 @@ return function(part,orb,pillar,disk,neon,wings,new,parent,motion,parcel,tree)
 
  -- A six-jump practice loop. Falls merely land on the concourse floor.
  -- Each step rises by at most 1.5 studs, with room for a running start.
- part("Зал тренировки",-28,.012,-78,29,.048,64,"7AB4DC")
+ part("Зал тренировки",-28,.012,-78,29,.048,64,"9CCE79")
  local steps={
   {-19,-73,1.5}, {-21,-83,3}, {-30,-89,4.5},
   {-38,-81,6}, {-32,-72,7.5}, {-27,-62,9}, {-36,-55,10.5},
@@ -160,14 +160,19 @@ return function(part,orb,pillar,disk,neon,wings,new,parent,motion,parcel,tree)
  part("Рамка табло",26,7,-100.5,21,10.4,.62,blue)
  local ranks=display("Рекорды",26,7,-99.86,20,10)
  ranks("Header",0,4,"РЕКОРДЫ НА СЕРВЕРЕ",mint)
- ranks("Place1",1,4,"Кто первым зажжёт маяк?",lemon)
+ ranks("Place1",1,4,"Кто финиширует первым?",lemon)
  ranks("Place2",2,4,"",white)
  ranks("Place3",3,4,"",white)
 
  -- A suspended mail train along the back of the station.
- local length=R.aurora.origin+360
- part("Монорельс",R.aurora.origin/2,-1.7,-132,length,3.5,4,ink)
- neon(R.aurora.origin/2,-1,-129.97,length,.59,.22,mint)
+ -- Split the rail so no part exceeds Roblox's 2048 stud limit.
+ for i=2,#R.courses do
+  local a,b=R.courses[i-1].origin,R.courses[i].origin
+  if i==2 then a-=180 end
+  if i==#R.courses then b+=180 end
+  part("Монорельс",(a+b)/2,-1.7,-132,b-a,3.5,4,ink)
+  neon((a+b)/2,-1,-129.97,b-a,.59,.22,mint)
+ end
  local train=new("Model",motion,"Экспресс")
  local function carriage(fn,...)
   local o=fn(...)

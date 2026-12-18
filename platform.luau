@@ -4,7 +4,8 @@ local A,C,E=r.CFrame.Angles,r.Color3.fromHex,r.Enum
 local ink,white,gold="1D295B","FFFEF8","FFCD50"
 return function(part,neon,new,parent,world)
  local home=world==1
- local tint=home and "3FFFD3" or "FF9CD8"
+ local nextWorld=world%#R.courses+1
+ local tint=R.course(nextWorld).colors[1]
  local span=home and 45 or 30
  for _,k in {-1,1} do
   local x=k*(span+8)/2
@@ -20,12 +21,12 @@ return function(part,neon,new,parent,world)
  end
  part("Трап",0,-.55,-123.3,16,1.1,6.6,"566AB4",true)
  part("Линия посадки",0,.045,-125.9,15,.09,.75,gold)
- local dock=part(home and "Посадка" or "Посадка Аврора",0,2.6,-125,1,1,1,white)
+ local dock=part("Посадка "..world,0,2.6,-125,1,1,1,white)
  dock.Transparency=1
- local sign=part(home and "Расписание" or "Рейс домой",0,13.2,-119.5,24,5.6,.6,ink,false,A(0,math.pi,0))
+ local sign=part("Расписание "..world,0,13.2,-119.5,24,5.6,.6,ink,false,A(0,math.pi,0))
  local display=new("SurfaceGui",sign,"Display",{Face=E.NormalId.Back,CanvasSize=r.Vector2.new(960,224),LightInfluence=0})
  local font=r.Font.new("rbxasset://fonts/families/GothamSSm.json",E.FontWeight.Bold,E.FontStyle.Normal)
- for i,text in {home and "02   •   АВРОРА" or "01   •   НЕБЕСНЫЙ ВОКЗАЛ","Почтовый экспресс"} do
+ for i,text in {string.format("%02d   •   %s",nextWorld,R.course(nextWorld).title),"Почтовый экспресс"} do
   new("TextLabel",display,i==1 and "Line" or "Departure",{Position=r.UDim2.fromScale(.03,(i-1)*.47+.03),
    Size=r.UDim2.fromScale(.94,.44),Text=text,FontFace=font,TextColor3=C(i==1 and tint or white),
    TextScaled=true,BackgroundTransparency=1})

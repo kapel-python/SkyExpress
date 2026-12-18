@@ -5,6 +5,7 @@ from PIL import Image,ImageFont,ImageDraw
 from math import *
 parser=argparse.ArgumentParser()
 parser.add_argument("dist",nargs="*",type=float,default=[0])
+parser.add_argument("--world",type=int,choices=range(1,6),default=1)
 parser.add_argument("--file",default="../SkyExpress.rbxl")
 parser.add_argument("--pos",nargs=3,type=float,default=[0,69,18])
 parser.add_argument("--target",nargs=3,type=float,default=[0,64,-6])
@@ -18,7 +19,9 @@ parser.add_argument("--root",nargs=3,type=float,help="avatar root position at di
 parser.add_argument("--time",type=float,default=0,help="Pik and spark animation time")
 parser.add_argument("--prefix",default="view")
 args=parser.parse_args()
-subprocess.run(["../.tools/lune","run","export.luau",args.file],check=True)
+for point in (args.pos,args.target,args.root):
+ if point: point[0]+=1080*(args.world-1)
+subprocess.run(["../.tools/lune","run","export.luau",args.file,str(args.world)],check=True)
 if not os.path.exists("ray.so") or os.path.getmtime("ray.so")<os.path.getmtime("ray.cpp"):
  subprocess.run("g++ -std=c++17 -ffast-math -O3 -shared -fPIC ray.cpp -o ray.so".split(),check=True)
 draw=ct.CDLL('./ray.so').draw

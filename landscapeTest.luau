@@ -25,7 +25,6 @@ local game={IsLoaded=function() return loaded end,Loaded={Wait=function()
  loaded=true
 end},GetService=get}
 for k,v in services do game[k]=v end
-local folders={}
 local env={game=game,script=mock,workspace=workspace,task={wait=function()
  assert(batch<=60)
  batch=0
@@ -34,7 +33,6 @@ end},require=function(m) return luau.load(m.Source)() end,Instance={new=function
  assert(loaded and player.Loaded)
  local o=r.Instance.new(kind)
  if kind=="Part" then batch+=1 parts+=1 end
- if kind=="Folder" then table.insert(folders,o) end
  return o
 end}}
 for _,key in {"Vector3","Vector2","CFrame","Color3","Enum","UDim2","Font"} do env[key]=r[key] end
@@ -47,36 +45,46 @@ step()
 assert(loaded and parts==0)
 player.Loaded=true
 step()
-local first=parts
-assert(first>3000 and frames>50)
-assert(workspace:FindFirstChild("Радуга",true))
-root.Position=r.Vector3.new(0,63,-1780)
-step()
-assert(not workspace:FindFirstChild("Телескоп",true))
-assert(workspace:FindFirstChild("Дверь",true))
-player.Phase="Train"
-root.Position=r.Vector3.new(0,63,132)
-step()
-assert(parts>first+1500)
-local both=parts
-player.World=2
-player.Phase="Lobby"
-root.Position=r.Vector3.new(1080,63,75)
-step()
-assert(workspace:FindFirstChild("Телескоп",true) and not workspace:FindFirstChild("Радуга",true))
-root.Position=r.Vector3.new(0,63,75)
-player.World=1
-step()
-assert(parts==both and workspace:FindFirstChild("Радуга",true))
-local arches=0
-for _,folder in folders do
- for _,o in folder:GetDescendants() do
-  if o:IsA("BasePart") then assert(o.Anchored and not o.CanCollide and not o.CanTouch and not o.CanQuery) end
-  if o.Name=="Арка" then arches+=1 end
+local R=require("./Route")
+local arrivals={"Ветка","Радуга","Коралл","Базальт","Телескоп"}
+local finishes={"Мельница","Дверь","Маяк глубин","Жерло","Телескоп"}
+local function inspect(world,arches)
+ for _,folder in workspace:GetChildren() do
+  for _,o in folder:GetDescendants() do
+   if o:IsA("BasePart") then
+    assert(o.Anchored and not o.CanCollide and not o.CanTouch and not o.CanQuery)
+    assert(math.abs(o.CFrame.Position.X-R.course(world).origin)<530)
+   end
+   if o.Name=="Арка" then arches[-o.CFrame.Position.Z]=true end
+  end
  end
 end
-assert(arches==15)
+assert(parts>3000 and frames>50)
+for world,course in R.courses do
+ assert(workspace:FindFirstChild(arrivals[world],true),course.title)
+ local arches={}
+ inspect(world,arches)
+ for _,d in {600,1200,1780} do
+  root.Position=r.Vector3.new(course.origin,63,-d)
+  step()
+  inspect(world,arches)
+ end
+ for i=1,course.count do assert(arches[i*R.length]) end
+ assert(workspace:FindFirstChild(finishes[world],true),course.title)
+ local nextWorld=world%#R.courses+1
+ player.Phase="Train"
+ root.Position=r.Vector3.new(course.origin,63,132)
+ local before=parts
+ step()
+ assert(parts>before+1500)
+ local boarded=parts
+ player.World=nextWorld
+ player.Phase="Lobby"
+ root.Position=r.Vector3.new(R.course(nextWorld).origin,63,75)
+ step()
+ assert(parts==boarded and workspace:FindFirstChild(arrivals[nextWorld],true))
+end
 cleanup()
 step()
 assert(#workspace:GetChildren()==0)
-print("Local scenery after load:",first,"+",both-first,"parts,",frames,"yields, travel and cleanup OK")
+print("Local scenery, five regions:",parts,"parts,",frames,"yields, travel and cleanup OK")

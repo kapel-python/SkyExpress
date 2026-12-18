@@ -4,7 +4,7 @@ local game=r.deserializePlace(fs.readFile("SkyExpress.rbxl"))
 local w=game:GetService("Workspace")
 local R=require("./Route")
 assert(w.Gravity==R.gravity and not w.StreamingEnabled)
--- Stay below the known-good v26 join footprint even with both courses.
+-- Stay below the known-good v26 join footprint even with five courses.
 assert(#game:GetDescendants()<=4280, "Too many instances in the join snapshot")
 
 -- Eleven regular sparks per section plus station pay suffice for at least
@@ -18,10 +18,11 @@ for i=1,R.count do
 end
 
 local sources={CandyScene="CandyScene",Route="Route",Dispatch="Server",Cockpit="Client",Flight="Flight",
- Landscape="Landscape",Geometry="Geometry",scenery="scenery",aurora="aurora"}
+ Landscape="Landscape",Geometry="Geometry",scenery="scenery",aurora="aurora",biomes="biomes",Track="Track"}
 local scripts,spawn,rotors,practice=0,0,0,0
 local props={}
-local solids,boosts,lifts={},{{},{}},{{},{}}
+local solids,boosts,lifts={},{},{}
+for i in R.courses do boosts[i]={} lifts[i]={} end
 for _,o in game:GetDescendants() do
  if o:IsA("LuaSourceContainer") then
   assert(o.Source==fs.readFile(sources[o.Name]..".luau"))
@@ -36,7 +37,7 @@ for _,o in game:GetDescendants() do
    spawn+=1
   end
   if o.Name=="Тренажёр" and o.CanCollide then practice+=1 end
-  local world=if o.CFrame.Position.X>R.aurora.origin/2 then 2 else 1
+  local world=math.round(o.CFrame.Position.X/R.course(2).origin)+1
   if o.Name=="Разгон" then boosts[world][-o.CFrame.Position.Z]=o.CFrame.Position.X end
   if o.Parent.Name=="Подъёмники" then
    assert(o.CanCollide and o.Name=="Груз")
@@ -53,8 +54,9 @@ for _,o in game:GetDescendants() do
  end
 end
 local candy=game:GetService("StarterPack"):FindFirstChild(R.candy)
-assert(candy and candy:IsA("Tool") and not candy.RequiresHandle and not candy.CanBeDropped)
-assert(scripts==9 and spawn==1 and rotors==4 and practice==7)
+assert(not candy,"Радужка must be awarded by Dispatch only")
+assert(next(sources)==nil)
+assert(scripts==11 and spawn==1 and rotors==4 and practice==7)
 assert(props["Орбита"]==3 and props["Часы"]==1 and props["Почта"]>0)
 local map=w["Небесный экспресс"]
 assert(map:IsA("Folder") and not w:FindFirstChild("Дальний план"))
@@ -62,10 +64,10 @@ for _,o in solids do assert(o:IsDescendantOf(map)) end
 for _,name in {"Винты","Движение","Подъёмники","Отправление"} do assert(map:FindFirstChild(name)) end
 assert(game:GetService("ReplicatedStorage").Courier:IsA("RemoteEvent"))
 
-assert(props["Экспресс"]==1 and map["Расписание"].Display.Departure)
+assert(props["Экспресс"]==1)
 for i=1,3 do assert(map["Рекорды"].Display["Place"..i]) end
 assert(map["Вокзал"].CanCollide and map["Заказ"].Parent==map)
-assert(map["Рейс домой"].Display.Departure and map["Полярный вокзал"].CanCollide)
+assert(map["Полярный вокзал"].CanCollide)
 local seats=0
 for _,o in map["Движение"]["Экспресс"]:GetChildren() do
  if o.Name=="Сиденье" then seats+=1 end
@@ -80,9 +82,12 @@ local function hasBox(name,x,y,d,sx,sy,sz)
  end
  return false
 end
-for world,course in {R,R.aurora} do
+for world,course in R.courses do
 local origin=course.origin
-local dock=map[world==1 and "Посадка" or "Посадка Аврора"]
+local dock=map["Посадка "..world]
+local sign=map["Расписание "..world].Display
+assert(sign.Departure and string.find(sign.Line.Text,R.course(world%#R.courses+1).title,1,true))
+if world>1 and world<5 then assert(map["Вокзал "..world].CanCollide) end
 assert((dock.CFrame.Position-r.Vector3.new(origin,62.6,125)).Magnitude<.001,tostring(dock.CFrame.Position))
 assert(hasBox("Трап",origin,-.55,-123.3,16,1.1,6.6))
 for _,o in solids do
@@ -109,7 +114,7 @@ for i,stage in course.stages do
     local pos=o.CFrame.Position
     if math.abs(pos.X-origin)<50 and math.abs(-pos.Z-d)<(o.Size.Z+b.gap)/2-.001 then
      local lane=stage.express
-     assert(lane and o.Name=="Полотно" and pos.X==lane.x and o.Size.X==lane.width,
+     assert(lane and o.Name=="Полотно" and pos.X==origin+lane.x and o.Size.X==lane.width,
       "unexpected bridge: "..o.Name.." at "..d)
     end
    end

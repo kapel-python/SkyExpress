@@ -143,7 +143,7 @@ local function release(coin)
  coin.m=nil
 end
 local function loadCourse()
- local nextCourse=R.course(attr("World"))
+ local nextCourse=R.course(player:GetAttribute("World") or 1)
  if course==nextCourse then return end
  for _,coin in coins do release(coin) end
  table.clear(coins)
@@ -171,7 +171,11 @@ end
 local trails={}
 local airborne,airTime,lastPos,petPos,broken
 local excited,flip,nod,land,spread,stride=0,-1,-1,-1,0,0
+-- Changes of direction and take-off should not snap the courier's wings
+-- between poses. Blend the visual motion independently of input and physics.
+local lean,lift,runWeight,airWeight,restWeight=0,0,0,0,0
 local function resetMotion()
+ lean,lift,runWeight,airWeight,restWeight=0,0,0,0,0
  airborne,airTime,lastPos,petPos=nil,0,nil,nil
  excited,flip,nod,land,spread,stride=0,-1,-1,-1,0,0
  for _,line in trails do line:Clear() end
@@ -253,11 +257,11 @@ local train
 task.spawn(function()
  local map=workspace:WaitForChild("Небесный экспресс",20)
  if not map then return end
- for world,name in {"Расписание","Рейс домой"} do
-  local board=map:FindFirstChild(name)
-  local display=board and board:FindFirstChild("Display")
-  signs[world]=display and display:FindFirstChild("Departure")
-  docks[world]=map:FindFirstChild(world==1 and "Посадка" or "Посадка Аврора")
+ for world in R.courses do
+  local board=map:WaitForChild("Расписание "..world,10)
+  local display=board and board:WaitForChild("Display",10)
+  signs[world]=display and display:WaitForChild("Departure",10)
+  docks[world]=map:WaitForChild("Посадка "..world,10)
  end
  for _,name in {"Винты","Движение"} do
   local group=map:WaitForChild(name,10)
@@ -275,12 +279,15 @@ local function scenery(pos,now,serverTime)
  for world,sign in signs do
   local docked,left=R.schedule(world,serverTime)
   local label=(docked and "Посадка  •  " or "Прибытие через ")..math.ceil(left).." с"
+  if docked and world<#R.courses and attr("Cleared")<world then
+   label="Сначала заверши рейс • "..R.course(world).title
+  end
   if sign.Text~=label then sign.Text=label end
   local prompt=docks[world] and docks[world]:FindFirstChild("Board")
   if prompt then prompt.Enabled=docked and player:GetAttribute("Phase")=="Lobby" end
  end
  for j,m in moving do
-  if math.abs(m.cf.Position.Z-pos.Z)>290 then continue end
+  if math.abs(m.cf.Position.Z-pos.Z)>290 or math.abs(m.cf.Position.X-pos.X)>350 then continue end
   if m.kind=="Почта" then
    local phase=now*.8+j
    m.model:PivotTo(m.cf*T(0,1.2*math.sin(phase),0)*A(0,0,.07*math.cos(phase)))
@@ -314,6 +321,12 @@ local function courier(root,h,dt,now,boosted,close)
  local movingFast=h.MoveDirection.Magnitude>.1
  if lastPos and (lastPos-pos).Magnitude>10 then resetMotion() end
  lastPos=pos
+ local blend=1-math.exp(-dt*12)
+ lean+=(h.MoveDirection.X-lean)*blend
+ local climb=if air then math.clamp(root.AssemblyLinearVelocity.Y/40,-1,1) else 0
+ lift+=(climb-lift)*blend
+ runWeight+=((movingFast and 1 or 0)-runWeight)*blend
+ airWeight+=((air and 1 or 0)-airWeight)*blend
  if broken then
   burst(pos,12,"56F7FF")
   broken=nil
@@ -337,10 +350,10 @@ local function courier(root,h,dt,now,boosted,close)
  local ch=player.Character
  local torso=ch:FindFirstChild("UpperTorso") or ch:FindFirstChild("Torso")
  if close or not torso then bag.Parent=nil return end
- stride+=dt*(if movingFast then math.min(h.WalkSpeed,34)*.9 else 3)
- local bounce=math.sin(stride)*(if movingFast and not air then .07 else .025)
+ stride+=dt*(3+(math.min(h.WalkSpeed,34)*.9-3)*runWeight)
+ local bounce=math.sin(stride)*(.025+.045*runWeight*(1-airWeight))
  local spring=math.sin((now-land)*24)*math.exp(-10*(now-land))
- local cf=torso.CFrame*T(0,bounce-.35*spring,torso.Size.Z*.5+.22)*A(.11*spring,0,bounce*.65)
+ local cf=torso.CFrame*T(0,bounce-.35*spring,torso.Size.Z*.5+.22)*A(.11*spring+.09*lift,0,bounce*.65-.07*lean)
  bag:PivotTo(cf)
  if not bag.Parent then bag.Parent=folder end
  -- The feathers unfold on take-off, then overshoot slightly as the bag settles.
@@ -350,7 +363,7 @@ local function courier(root,h,dt,now,boosted,close)
  for side,fan in feathers do
   for i,feather in fan do
    local mount=cf*T(side*(.76+(i-1)*.12),.34-(i-1)*.17*spread,.12)
-   feather.CFrame=mount*A(0,0,side*(angle-(i-1)*.12*spread))*T(side*feather.Size.X*.5,0,0)
+   feather.CFrame=mount*A(0,0,side*(angle-(i-1)*.12*spread-.22*lift)-.16*lean*spread)*T(side*feather.Size.X*.5,0,0)
   end
  end
 end
@@ -364,21 +377,22 @@ local function companion(root,h,dt,now,boosted,close)
  local tilt=math.sin(math.clamp((now-nod)/.26,0,1)*math.pi)
  local drift=math.sin(now*1.85)
  local idle=player:GetAttribute("Phase")=="Lobby" and h.MoveDirection.Magnitude<.1
- local target=root.Position+V(3.35+(idle and drift*.35 or 0),1.2+math.sin(now*3.1)*.27+
-  (fast and .55 or 0)+hop*1.1-.22*tilt,idle and -.45 or .55)
+ restWeight+=((idle and 1 or 0)-restWeight)*(1-math.exp(-dt*7))
+ local target=root.Position+V(3.35+restWeight*drift*.35,1.2+math.sin(now*3.1)*.27+
+  (fast and .55 or 0)+hop*1.1-.22*tilt,.55-restWeight)
  if not petPos or (petPos-target).Magnitude>9 then petPos=target end
  petPos=petPos:Lerp(target,1-math.exp(-dt*17))
- local bank=math.sin(now*4)*.1-.28*h.MoveDirection.X
- local pitch=.08+.27*tilt-(airborne and .25 or 0)
- local yaw=if idle then -.65+drift*.48 else -.24+.12*drift
+ local bank=math.sin(now*4)*.1-.28*lean
+ local pitch=.08+.27*tilt-.22*airWeight-.12*lift
+ local yaw=-.24+.12*drift+restWeight*(-.41+drift*.36)
  local cf=T(petPos)*A(pitch,yaw,bank+2*math.pi*turn*turn*(3-2*turn))
  pet:PivotTo(cf)
  if not pet.Parent then pet.Parent=folder end
- flyTime+=dt*(fast and 24 or airborne and 19 or 13)
+ flyTime+=dt*(fast and 24 or 13+6*airWeight)
  local blink=math.clamp(1-math.abs(now%3.8-.12)*10,0,1)
  for side,wing in wings do
   wing.CFrame=cf*T(side*.75,0,0)*A(0,0,side*(math.sin(flyTime)*.68+.17))*T(.36*side,0,0)
-  feet[side].CFrame=cf*T(.31*side,-.74+(airborne and .2 or 0),.19+side*.12*math.sin(flyTime*.45))
+  feet[side].CFrame=cf*T(.31*side,-.74+.2*airWeight,.19+side*.12*math.sin(flyTime*.45))
   if lastBlink~=blink then
    eyes[side].Size=V(.195,.275-blink*.24,.16)
    glints[side].Transparency=blink
@@ -407,6 +421,10 @@ local removal=player.CharacterRemoving:Connect(function()
 end)
 local function animate(dt)
  local state=attr("CandyTrip")
+ if state~=0 and lastTrip==0 then
+  for _,coin in coins do release(coin) end
+  for _,line in trails do line.Enabled=false line:Clear() end
+ end
  -- A fast return and re-entry can replicate without an intermediate zero.
  if state>0 and state~=lastTrip then
   if scene then scene.stop() scene=nil petPos=nil end
@@ -456,12 +474,12 @@ local function animate(dt)
  end
  phase=nextPhase
  courier(root,h,dt,now,boosted,close or phase=="Train")
- companion(root,h,dt,now,boosted,close)
+ companion(root,h,dt,now,boosted,close or phase=="Train")
  accumulated+=dt
  if accumulated<1/30 then return end
  accumulated%=1/30
  scenery(root.Position,now,serverTime)
- pickups(root.Position,now,phase=="Running" or phase=="Countdown")
+ pickups(root.Position,now,state==0 and (phase=="Running" or phase=="Countdown"))
 end
 run:BindToRenderStep("ExpressFlight",Enum.RenderPriority.Camera.Value+3,animate)
 gui.Destroying:Connect(function()

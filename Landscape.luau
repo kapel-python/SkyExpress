@@ -6,7 +6,10 @@ local run=game:GetService("RunService")
 local rep=game:GetService("ReplicatedStorage")
 local R=require(rep:WaitForChild("Route"))
 local geometry=require(script:WaitForChild("Geometry"))
-local draw={require(script:WaitForChild("scenery")),require(script:WaitForChild("aurora"))}
+local sky=require(script:WaitForChild("scenery"))
+local aurora=require(script:WaitForChild("aurora"))
+local draw=require(script:WaitForChild("biomes"))
+local track=require(script:WaitForChild("Track"))
 local types={Vector3=Vector3,Vector2=Vector2,CFrame=CFrame,Color3=Color3,Enum=Enum,UDim2=UDim2,Font=Font}
 local groups={}
 local built={}
@@ -42,7 +45,7 @@ local function build(world)
    if not cells[cell] then
     local folder=Instance.new("Folder")
     folder.Name="Дальний план"
-    local group={folder=folder,x=course.origin,z=(cell+.5)*90}
+    local group={folder=folder,world=world,x=course.origin,z=(cell+.5)*90}
     cells[cell]=folder
     table.insert(groups,group)
     local pos=focus()
@@ -57,8 +60,9 @@ local function build(world)
   return o
  end
  local g=geometry(types,R,course,nil,create)
+ track(g,world)
  g.details()
- draw[world](g)
+ draw(g,world,nil,sky,aurora)
 end
 script.Destroying:Connect(function()
  alive=false
@@ -68,8 +72,19 @@ while alive do
  local pos=focus()
  if pos and player:GetAttribute("Loaded") then
   local world=player:GetAttribute("World") or 1
-  if player:GetAttribute("Phase")=="Train" then world=3-world end
+  local origin=world
+  if player:GetAttribute("Phase")=="Train" then world=world%#R.courses+1 end
   if not built[world] then
+   -- Leave room for the incoming region while retaining the platform
+   -- the player can still see. Never cache an entire lap on mobile.
+   for i=#groups,1,-1 do
+    local group=groups[i]
+    if group.world~=origin then
+     built[group.world]=nil
+     group.folder:Destroy()
+     table.remove(groups,i)
+    end
+   end
    built[world]=true
    build(world)
   end

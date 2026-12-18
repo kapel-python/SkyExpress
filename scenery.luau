@@ -9,7 +9,7 @@ local sides={-1,1}
 local ink,white,steel,mint,gold="1D295B","FFFEF8","4B59A3","3FFFD3","FFB32A"
 local red,lemon,blue,teal,pink="FF5061","FFDE55","417DF8","04B7AC","FF82AD"
 local palette={red,"FF9743",lemon,"4AE49F","51D5FF","A778FF"}
-local motion=depot and new("Folder",parent,"Движение")
+local motion=depot and (parent:FindFirstChild("Движение") or new("Folder",parent,"Движение"))
 -- Keep each moving prop as a single model. The first primitive is its pivot.
 local current
 local function group(make)
@@ -148,7 +148,10 @@ end
 -- Only pivots animated by Flight, the counter and the solid piers are
 -- serialized. The rest of the islands have no effect on a run.
 if depot then
- depot(part,orb,pillar,disk,neon,wings,new,parent,motion,parcel,tree)
+ if g.course==R then
+  depot(part,orb,pillar,disk,neon,wings,new,parent,motion,parcel,tree)
+  return
+ end
  for _,d in {0,finish+16} do
   for _,k in sides do part("Причал",k*25,-2,d,18,4,65,white,true) end
  end

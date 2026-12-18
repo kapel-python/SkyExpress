@@ -51,14 +51,22 @@ local function prop(name,d)
 end
 local hand,parcel,rotor,planet=prop("Часы",-51),prop("Почта",-24),prop("Ветряк",232),prop("Орбита",1300)
 local train=prop("Экспресс",-132)
-local timetable={}
+local timetables,boarding={},{}
 local prompt={}
 local function get(self,name)return self[name] end
-local map={FindFirstChild=get,WaitForChild=get,["Расписание"]={FindFirstChild=get,Display={FindFirstChild=get,Departure=timetable}},["Заказ"]={WaitForChild=get,Fragile=prompt},
+local map={FindFirstChild=get,WaitForChild=get,["Заказ"]={WaitForChild=get,Fragile=prompt},
  ["Винты"]={GetChildren=function()return {rotor}end},
  ["Движение"]={GetChildren=function()return {hand,parcel,planet,train}end}}
-local now=100
-local workspace={GetServerTimeNow=function()return now end,WaitForChild=get,["Небесный экспресс"]=map,
+for world in R.courses do
+ timetables[world]={}
+ boarding[world]={}
+ map["Расписание "..world]={WaitForChild=get,Display={WaitForChild=get,Departure=timetables[world]}}
+ map["Посадка "..world]={FindFirstChild=get,Board=boarding[world]}
+end
+for i=1,7 do map["Призма "..i]={Position=V(R.islandX+32,60,-i*14)} end
+local leg=R.dwell+R.travel
+local now=leg*#R.courses+1
+local workspace={FindFirstChild=get,GetServerTimeNow=function()return now end,WaitForChild=get,["Небесный экспресс"]=map,
  CurrentCamera={CFrame=T(0,69,43)}}
 local gui={Destroying=signal()}
 local env={game={GetService=function(_,k)return services[k]end},task={spawn=function(f,...) f(...) end},
@@ -88,11 +96,23 @@ assert(prompt.Enabled and gem.Transparency==1)
 local pose,clock=pet.pose,hand.pose
 frame(.08)
 assert(pet.pose~=pose and clock~=hand.pose and parcel.pose and not rotor.pose and not planet.pose)
-local parked=train.pose
-assert(timetable.Text=="Посадка  •  6 с")
-now=110
-frame(.05)
-assert(parked~=train.pose and timetable.Text=="Прибытие через 18 с")
+assert(string.find(timetables[1].Text,"Сначала заверши рейс"))
+p.Cleared=#R.courses
+for world,course in R.courses do
+ now=leg*(#R.courses+world-1)+1
+ frame(.05)
+ assert(math.abs(train.pose.Position.X-course.origin)<.01)
+ assert(timetables[world].Text=="Посадка  •  "..(R.dwell-1).." с")
+ for index,board in boarding do assert(board.Enabled==(index==world)) end
+ local parked=train.pose
+ p.Phase="Train"
+ now+=R.dwell
+ frame(.05)
+ assert(not pet.Parent and not bag.Parent)
+ assert(not boarding[world].Enabled and parked~=train.pose)
+ assert(timetables[world].Text=="Прибытие через "..(leg*#R.courses-R.dwell-1).." с")
+ p.Phase="Lobby"
+end
 p.Fragile=true
 events.Fragile.fire()
 send("fragile")
@@ -106,6 +126,15 @@ root.Position=V(0,63,12)
 send("face")
 frame(.05)
 assert(trail.cleared and not trail.Enabled and countCoins(true)>0)
+-- A lateral reversal blends over several frames without changing input.
+h.MoveDirection=V(1,0,0)
+frame(.4)
+local bank=pet.pose.UpVector.X
+h.MoveDirection=V(-1,0,0)
+frame(.01)
+assert(math.abs(pet.pose.UpVector.X-bank)<.12)
+frame(.4)
+assert(math.abs(pet.pose.UpVector.X-bank)>.3)
 p.Phase="Running"
 send("go")
 h.MoveDirection=V(0,0,-1)
@@ -150,17 +179,22 @@ p.Phase="Countdown"
 root.Position=V(0,63,12)
 frame(.05)
 assert(countCoins(true)==visible)
-p.World=2
-events.World.fire()
-root.Position=V(R.aurora.origin,63,12)
-frame(.05)
-for _,o in objects do
- if o.Name=="Искра" and o.PrimaryPart and o.Parent then assert(o.pose.Position.X>1000) end
+for world,course in R.courses do
+ p.World=world
+ events.World.fire()
+ root.Position=V(course.origin,63,12)
+ frame(.05)
+ for _,o in objects do
+  if (o.Name=="Искра" or o.Name=="Суперискра") and o.PrimaryPart and o.Parent then
+   assert(math.abs(o.pose.Position.X-course.origin)<20)
+  end
+ end
+ assert(countCoins(true)>0)
 end
-assert(countCoins(true)>0)
 for _,state in {100,100,-1,105,105,-1,0} do
  p.CandyTrip=state
  frame(.06)
+ if state~=0 then assert(countCoins(true)==0) end
 end
 assert(created==2 and stopped==2,"A quick second trip needs its own scene")
 local replacement=table.clone(ch)
@@ -266,11 +300,20 @@ assert(cam.CameraSubject==h and p.CameraMinZoomDistance==.5)
 root.Position=vector(R.islandX,63,12)
 delayed.step(-1,.03)
 assert((cam.CFrame.Position-root.Position).Magnitude<15 and cam.CameraSubject==h)
+for i=1,7 do
+ root.Position=map["Призма "..i].Position+vector(0,3,0)
+ now+=.04
+ delayed.step(-1,.03)
+end
+local goal
+for _,o in objects do if o.Name=="CloudGoal" then goal=o end end
+assert(goal and string.find(goal.Text,"7/7"),"All seven prisms collected")
 delayed.stop()
+now=102
 local stalled=aurora(gui,p,pet,{},instance,function()end,R,function()end)
 assert(stalled.step(100,.03))
 now=107
 assert(not stalled.step(100,.03))
 assert(gui.Enabled and cam.CameraSubject==h and p.CameraMinZoomDistance==.5)
 stalled.stop()
-print("Aurora camera, growth, beak, cleanup and musical keys OK")
+print("Aurora camera, growth, beak, cleanup and seven prisms OK")

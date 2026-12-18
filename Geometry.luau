@@ -50,7 +50,10 @@ local function wings(x,y,d,s)
 end
 local function arch(d,i,c)
  local coat=({teal,"02B980","129FEC","FF5F4F","9A53ED","465DF9","FF8235","5941CC","B43DCA","F55C81","F28B19"})[i+1]
- if course==R.aurora then coat=({"5745BD","1878AE","AF366A","148E90","7840B8","D46049"})[i+1] end
+ if course==R.aurora then coat=({"5745BD","1878AE","AF366A","148E90","7840B8","D46049"})[i%6+1]
+ elseif course==R then coat=i%2==0 and "16895C" or "508235"
+ elseif course==R.courses[3] then coat=i%2==0 and "0B77BE" or "00989C"
+ elseif course==R.courses[4] then coat=i%2==0 and "B83A3C" or "84336A" end
  local height=if i==0 then 16 else 19
  for _,k in sides do
   local x=k*17
@@ -75,7 +78,7 @@ local function arch(d,i,c)
  end
  part("Арка",0,height,d,31,4.75,4.6,coat)
  part("Рамка",0,height,d-1.95,29.3,4.5,1.2,white)
- local txt=if i==0 then "СТАРТ" elseif i==course.count then "ФИНИШ   •   "..(course==R and "МАЯК" or "АВРОРА") else string.format("%02d",i).."   •   "..course.names[i+1]
+ local txt=if i==0 then "СТАРТ" elseif i==course.count then "ФИНИШ   •   "..course.names[i+1] else string.format("%02d",i).."   •   "..course.names[i+1]
  sign(0,height,d-2.45,28.2,3.72,txt,white)
  neon(0,height-2.4,d,27,.3,2.6,c)
  wings(0,height+4.43,d-1.82,.94)
@@ -121,5 +124,5 @@ local function details()
  trim(course.count*R.length,{from=0,to=50,width=32,x=0,y=0},gold)
 end
 return {part=part,orb=orb,pillar=pillar,disk=disk,neon=neon,wings=wings,sign=sign,arch=arch,details=details,
- parent=parent,new=new,R=R,A=A}
+ parent=parent,new=new,R=R,A=A,course=course}
 end

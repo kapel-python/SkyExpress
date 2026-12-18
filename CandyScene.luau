@@ -4,6 +4,87 @@ local function ease(t,a,b)
  local u=math.clamp((t-a)/(b-a),0,1)
  return u*u*(3-2*u)
 end
+-- Local collectibles are cosmetic. Their positions come from the server-built islands.
+local function clouds(overlay,folder,part,burst,R)
+ local map=workspace:FindFirstChild("Небесный экспресс")
+ local group=Instance.new("Folder")
+ group.Name="Созвездие Пика"
+ group.Parent=folder
+ local label=Instance.new("TextLabel")
+ label.Name="CloudGoal"
+ label.BackgroundTransparency=1
+ label.TextScaled=true
+ label.Font=Enum.Font.GothamBold
+ label.TextColor3=C("FFFFFF")
+ label.TextStrokeTransparency=.2
+ label.Size=UDim2.new(.88,0,0,24)
+ label.Position=UDim2.new(.06,0,0,119)
+ label.Parent=overlay
+ local collected,complete=0,nil
+ local center=V(R.islandX,60,0)
+ local jewels,stars={},{}
+ for i,c in R.spectrum do
+  local plate=map and map:FindFirstChild("Призма "..i)
+  if plate then
+   local origin=plate.Position+V(0,1,0)
+   local gem=part(group,"Грань","Block",V(1.7,1.7,1.7),c,T(origin),true)
+   local core=part(group,"Иней","Block",V(1.76,1.76,1.76),"FFFFFF",T(origin),false)
+   core.Transparency=.77
+   jewels[i]={gem=gem,core=core,pos=origin}
+  end
+  for j=0,3 do
+   local a=(j*7+i)*math.pi/14
+   local pos=center+V(math.sin(a)*(67+i),6+(i*17+j*4)%30,math.cos(a)*(67+i))
+   local ray=part(group,"Луч","Block",V(.22,2.5,.22),c,T(pos),true)
+   local cross=part(group,"Луч","Block",V(1.8,.22,.22),c,T(pos),true)
+   table.insert(stars,{pos=pos,ray=ray,cross=cross})
+  end
+ end
+ local function animate(p,t)
+  for i,s in stars do
+   local a=t*1.3+i*2.4
+   local cf=T(s.pos+V(0,2*math.sin(a),0))*A(0,i*math.pi/14,math.sin(a)*.5)
+   s.ray.CFrame=cf
+   s.cross.CFrame=cf
+  end
+  for i,j in jewels do
+   local delta=p-j.pos
+   if not j.at and delta.Y>0 and delta.Y<5.4 and delta.X^2+delta.Z^2<36 then
+    j.at=t
+    collected+=1
+    burst(j.pos+V(0,4,0),12,R.spectrum[i])
+    if collected==7 then complete=t end
+   end
+   local idle=j.pos+V(0,3.5+.55*math.sin(t*2.7+i),0)
+   local pos,scale=idle,1
+   if j.at then
+    -- Collected shards orbit the player, then unfold into a rainbow crown.
+    local u=ease(t-j.at,0,.7)
+    local a=i*math.pi*2/7+t*1.4
+    local offset=V(math.cos(a)*2.8,1.8+.45*math.sin(a*2),math.sin(a)*2.8)
+    if complete then
+     local v=ease(t-complete,0,1.15)
+     offset=offset:Lerp(V(math.cos(a)*1.5,4.1+.2*math.sin(a*3),math.sin(a)*1.5),v)
+     if not j.lit and t-complete>=i*.19 then
+      j.lit=true
+      burst(p+V(6*math.cos(a),6+i%3,6*math.sin(a)),16,R.spectrum[i])
+     end
+    end
+    pos=idle:Lerp(p+offset,u)+V(0,4*math.sin(u*math.pi),0)
+    scale=1-.74*u
+   end
+   local cf=T(pos)*A(0,t*2+i,0)*A(.62,0,math.pi/4)
+   j.gem.CFrame=cf
+   j.core.CFrame=cf
+   j.gem.Size=V(1.7,1.7,1.7)*scale
+   j.core.Size=V(1.76,1.76,1.76)*scale
+  end
+  label.Visible=t>=3.6 or collected>0
+  label.Text=if complete then "7/7  •  Радужная корона!" else "Собери призмы на облаках  •  "..collected.."/7"
+  return collected
+ end
+ return group,animate
+end
 return function(gui,player,pet,folder,part,burst,R,leaveIsland)
  local camera=workspace.CurrentCamera
  local oldFov=camera.FieldOfView
@@ -116,6 +197,7 @@ return function(gui,player,pet,folder,part,burst,R,leaveIsland)
   fx:Destroy()
   gui.Enabled=true
  end
+ local scenery,animateClouds
  local stopped=false
  local function stop()
   if stopped then return end
@@ -123,6 +205,7 @@ return function(gui,player,pet,folder,part,burst,R,leaveIsland)
   release()
   follow(workspace.CurrentCamera)
   gui.Enabled=true
+  if scenery then scenery:Destroy() end
   pink:Destroy()
   overlay:Destroy()
  end
@@ -143,6 +226,7 @@ return function(gui,player,pet,folder,part,burst,R,leaveIsland)
     veil.BackgroundTransparency=1
     if math.abs(root.Position.X-R.islandX)>30 then return false end
     arrived=os.clock()
+    scenery,animateClouds=clouds(overlay,folder,part,burst,R)
     hint.Visible=true
     follow(workspace.CurrentCamera)
     ping(1.75)
@@ -150,7 +234,8 @@ return function(gui,player,pet,folder,part,burst,R,leaveIsland)
    gui.Enabled=false
    local age=os.clock()-arrived
    veil.BackgroundTransparency=ease(age,0,.65)
-   title.Visible=age<3.6
+   local found=animateClouds(root.Position,age)
+   title.Visible=age<3.6 and found==0
    title.TextTransparency=ease(age,2.7,3.6)
    title.TextStrokeTransparency=.3+.7*title.TextTransparency
    pink.TintColor=C("FFA3EE"):Lerp(C("FFFFFF"),ease(age,0,1.4))
