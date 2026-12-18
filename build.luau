@@ -37,6 +37,7 @@ for _,name in {"Geometry","scenery","aurora","biomes","Track"} do
  new("ModuleScript",backdrop,name,{Source=fs.readFile(name..".luau")})
 end
 local parent=new("Folder",w,"Небесный экспресс")
+local hazards=new("Folder",parent,"Ловушки")
 local lifts=new("Folder",parent,"Подъёмники")
 local platform=require("./platform")
 local geometry=require("./Geometry")
@@ -59,8 +60,10 @@ local function road(base,deck,idx)
  part("Полотно",x,y-1,d,w,2,l,roadColors[world][(idx-1)%5+1],true)
 end
 local function takeoff(deck,d)
- local y=deck.y
- neon(deck.x,y+.052,d-.32,deck.width,.104,.64,red)
+ local strip=neon(deck.x,deck.y+.052,d-R.dangerWidth/2,deck.width,.104,R.dangerWidth,red)
+ strip.Name="Смертельная полоса"
+ strip.CanTouch=true
+ strip.Parent=hazards
 end
 local function landing(deck,d)
  neon(deck.x,deck.y+.052,d+.25,deck.width,.104,.5,mint)
@@ -75,6 +78,11 @@ local function cargo(deck,d,b)
  end
  local y=deck.y
  local load=part("Груз",x,y+h/2,d,w,h,2,"C43455",true)
+ if not tall then
+  takeoff(deck,d-1)
+  load.CanTouch=true
+  load.Parent=hazards
+ end
  if b.period then
   -- The whole animated face lives on one solid part. Its top never goes
   -- above the authored height, even at the crest of the cycle.

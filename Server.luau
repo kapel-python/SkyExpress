@@ -561,7 +561,19 @@ end
 -- obstacle and its painted face moves with the collision box.
 local tween=game:GetService("TweenService")
 local lifts=map and map:FindFirstChild("Подъёмники")
+local hazards=map and map:FindFirstChild("Ловушки")
+-- Contact comes from the actual body, never a trailing accessory or tool.
+local function touched(hit)
+ local ch=hit.Parent
+ local p=ch and Players:GetPlayerFromCharacter(ch)
+ local s=p and sessions[p]
+ if not s or s.Phase~="Running" or s.trip or p.Character~=ch then return end
+ local h=ch:FindFirstChildOfClass("Humanoid")
+ if h and h.Health>0 then h.Health=0 end
+end
+for _,block in (hazards and hazards:GetChildren() or {}) do block.Touched:Connect(touched) end
 for _,block in (lifts and lifts:GetChildren() or {}) do
+ block.Touched:Connect(touched)
  local period=R.liftPeriod(block.CFrame.Position)
  if not period then continue end
  local cycle=TweenInfo.new(period/2,Enum.EasingStyle.Sine,Enum.EasingDirection.InOut,-1,true)

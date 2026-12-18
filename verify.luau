@@ -20,6 +20,7 @@ end
 local sources={CandyScene="CandyScene",Route="Route",Dispatch="Server",Cockpit="Client",Flight="Flight",
  Landscape="Landscape",Geometry="Geometry",scenery="scenery",aurora="aurora",biomes="biomes",Track="Track"}
 local scripts,spawn,rotors,practice=0,0,0,0
+local strips,barriers=0,0
 local props={}
 local solids,boosts,lifts={},{},{}
 for i in R.courses do boosts[i]={} lifts[i]={} end
@@ -39,6 +40,16 @@ for _,o in game:GetDescendants() do
   if o.Name=="Тренажёр" and o.CanCollide then practice+=1 end
   local world=math.round(o.CFrame.Position.X/R.course(2).origin)+1
   if o.Name=="Разгон" then boosts[world][-o.CFrame.Position.Z]=o.CFrame.Position.X end
+  if o.Parent.Name=="Ловушки" or o.Parent.Name=="Подъёмники" then
+   assert(o.CanTouch)
+   if o.Name=="Смертельная полоса" then
+    assert(not o.CanCollide and o.Size.Z==R.dangerWidth)
+    strips+=1
+   else
+    assert(o.Name=="Груз" and o.CanCollide)
+    barriers+=1
+   end
+  end
   if o.Parent.Name=="Подъёмники" then
    assert(o.CanCollide and o.Name=="Груз")
    lifts[world][-o.CFrame.Position.Z]=assert(R.liftPeriod(o.CFrame.Position))
@@ -112,7 +123,7 @@ for i,stage in course.stages do
    section+=1
    for _,o in solids do
     local pos=o.CFrame.Position
-    if math.abs(pos.X-origin)<50 and math.abs(-pos.Z-d)<(o.Size.Z+b.gap)/2-.001 then
+    if math.abs(pos.X-origin)<50 and math.abs(-pos.Z-d-R.dangerWidth/2)<(o.Size.Z+b.gap-R.dangerWidth)/2-.001 then
      local lane=stage.express
      assert(lane and o.Name=="Полотно" and pos.X==origin+lane.x and o.Size.X==lane.width,
       "unexpected bridge: "..o.Name.." at "..d)
@@ -128,4 +139,5 @@ for i,stage in course.stages do
  end
 end
 end
+assert(strips==168+32+1 and barriers==32)
 print("Place verified:",scripts,"scripts,",practice,"practice platforms,",#solids,"solid parts")

@@ -13,7 +13,7 @@ local function takeoff(deck,d)
  local y=deck.y
  local n=math.floor(deck.width/4)
  for j=-n+1,n-1 do
-  part("Опасность",deck.x+2*j,y+.052,d-1.66,1.06,.104,1.7,lemon,false,A(0,-.4,0))
+  part("Опасность",deck.x+2*j,y+.052,d-R.dangerWidth/2,.94,.14,1.15,lemon,false,A(0,-.4,0))
  end
 end
 local function landing(deck,d)
@@ -35,7 +35,7 @@ local function cargo(deck,d,b)
    part("Привод",k*16.5,y+2,d,1,6,2.4,ink)
    for i=1,4 do neon(k*16.5,y+i,d-1.22,.64,.48,.12,if i==4 then red else lemon) end
   end
-  takeoff(deck,d-2.4)
+  takeoff(deck,d-1)
   return
  end
  part("Бампер",x,y+h*.5,d-1.04,w-.4,h*.82,.2,red)
@@ -66,7 +66,7 @@ local function cargo(deck,d,b)
    end
   end
  end
- if not tall then takeoff(deck,d-2.4) end
+ if not tall then takeoff(deck,d-1) end
 end
 local function halo(x,y,d)
  -- Open at the bottom to keep the takeoff stripes and landing edge visible.

@@ -26,13 +26,15 @@ local counter={Position=V(23,62.7,61)}
 local stops={}
 for i,c in R.courses do stops[i]={Position=V(c.origin,62.6,125)} end
 local cycles=0
+local stripe,barrier,lift=signal(),signal(),signal()
+local hazards={GetChildren=function() return {{Touched=stripe},{Touched=barrier}} end}
 local lifts={GetChildren=function()
  local blocks={}
  for _,course in R.courses do
   for i,stage in course.stages do
    for _,b in ipairs(stage) do
     if b.period then
-     table.insert(blocks,{CFrame=r.CFrame.new(course.origin,0,-((i-1)*R.length+b.at))})
+     table.insert(blocks,{Touched=lift,CFrame=r.CFrame.new(course.origin,0,-((i-1)*R.length+b.at))})
     end
    end
   end
@@ -47,6 +49,7 @@ end}
 local board={FindFirstChild=function(self,k) return self[k] end,Place1={},Place2={},Place3={}}
 local map={FindFirstChild=function(_,name)
  if name=="Рекорды" then return {FindFirstChild=function(_,k) assert(k=="Display") return board end} end
+ if name=="Ловушки" then return hazards end
  if name=="Подъёмники" then return lifts end
  local idx=name:match("^Посадка (%d+)$")
  if idx then return stops[tonumber(idx)] end
@@ -75,6 +78,8 @@ local root={}
 local ch={HumanoidRootPart=root,FindFirstChild=function(self,k)return self[k] end,FindFirstChildOfClass=function()return h end,
  WaitForChild=function(_,key)return if key=="Humanoid" then h else root end,PivotTo=function(_,cf)root.Position=cf.Position end}
 local p={ChildAdded=signal(),Backpack={},FindFirstChildOfClass=function(self,k)return self[k]end,Name="Courier",UserId=1,CharacterAdded=signal(),Character=ch,SetAttribute=function(self,k,v)self[k]=v end}
+function players:GetPlayerFromCharacter(model) return model==ch and p or nil end
+local foot={Parent=ch}
 local function action(key)
  now+=.25
  remote.OnServerEvent.fire(p,key)
@@ -111,6 +116,8 @@ local function start()
 end
 
 players.PlayerAdded.fire(p)
+stripe.fire(foot)
+assert(h.Health==100)
 assert(p.Cleared==0 and not p.Backpack[R.candy])
 assert(p.Loaded and p.Phase=="Lobby" and p.Start==0 and root.Position.Z==-R.start)
 assert(h.WalkSpeed==R.speed(0) and h.JumpHeight==R.jump(0) and not h.AutoJumpEnabled)
@@ -197,6 +204,15 @@ for i=7,14 do collect(i) end
 step(0,3,180)
 assert(p.Perfect==1 and p.SectionSparks==0 and p.Earned+money==p.Coins)
 local checkpoint=p.Coins
+for _,hazard in {stripe,barrier,lift} do
+ hazard.fire({Parent={Parent=ch}})
+ assert(h.Health==100)
+ hazard.fire(foot)
+ assert(h.Health==0)
+ h.Health=100
+ p.CharacterAdded.fire(ch)
+ assert(p.Station==1 and root.Position.Z==-183 and p.Coins==checkpoint)
+end
 step(0,3,920)
 assert(p.Station==1 and p.Coins==checkpoint and root.Position.Z==-183)
 action("lobby")
@@ -302,6 +318,8 @@ end
 -- Even a maxed legacy profile has to complete this campaign.
 data.pilot_1={Coins=50000,Speed=20,Jump=20,Best=32,Best1800=77,BestAurora=38,Wins=100}
 players.PlayerAdded.fire(p)
+stripe.fire(foot)
+assert(h.Health==100)
 assert(p.Cleared==0 and not p.Backpack[R.candy])
 now=math.ceil(now/cycle)*cycle+1
 step(0,3,-125)

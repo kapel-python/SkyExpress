@@ -45,7 +45,7 @@ for i,stage in course.stages do
    maxGap=math.max(maxGap,b.gap)
    section+=1
    local to=decks[section]
-   assert(math.abs(to.from-from.to-b.gap)<.001)
+   assert(math.abs(to.from-from.to+R.dangerWidth-b.gap)<.001)
    -- The line through the pickup must leave room for a two-stud avatar
    -- on both decks. No diagonal long jump is required on the main path.
    for _,deck in {from,to} do assert(math.abs(spark.x-deck.x)+1.9<=deck.width/2) end
@@ -68,7 +68,7 @@ for i,stage in course.stages do
      if b.gap then
       local reach=range(v,h,decks[section].y-from.y)
       -- Include a stud at each edge, even for an unupgraded courier.
-      assert(reach>=b.gap+2,"gap "..b.gap.." in stage "..i)
+      assert(reach>=decks[section].from-from.to+R.dangerWidth+2,"gap "..b.gap.." in stage "..i)
       if world>=3 then assert(b.gap>range(R.speed(0),R.jump(0),0)) end
      else
       -- Half-depth of the load, avatar radius and half a frame at 20 fps.
@@ -85,8 +85,8 @@ for i,stage in course.stages do
   local lane=stage.express
   local first=lane.from-decks[1].to
   local last=decks[#decks].from-lane.to
-  assert(math.min(first,last)>range(R.speed(0)+6,R.jump(0),0))
-  assert(range(R.speed(R.max),R.jump(R.max),lane.y)>=math.max(first,last)+2)
+  assert(math.min(first,last)+R.dangerWidth>range(R.speed(0)+6,R.jump(0),0))
+  assert(range(R.speed(R.max),R.jump(R.max),lane.y)>=math.max(first,last)+R.dangerWidth+2)
  end
  for j=1,14 do
   local spark=course.items[(i-1)*14+j]
