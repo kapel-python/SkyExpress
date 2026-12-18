@@ -4,7 +4,7 @@ local function ease(t,a,b)
  local u=math.clamp((t-a)/(b-a),0,1)
  return u*u*(3-2*u)
 end
-return function(gui,player,pet,folder,part,burst,R)
+return function(gui,player,pet,folder,part,burst,R,leaveIsland)
  local camera=workspace.CurrentCamera
  local oldFov=camera.FieldOfView
  local oldZoom=player.CameraMinZoomDistance
@@ -32,7 +32,6 @@ return function(gui,player,pet,folder,part,burst,R)
  veil.Parent=overlay
  local title=Instance.new("TextLabel")
  title.Size=UDim2.fromScale(.88,.09)
- title.Position=UDim2.fromScale(.06,.18)
  title.BackgroundTransparency=1
  title.TextColor3=C("FFF3CA")
  title.TextStrokeTransparency=.3
@@ -41,11 +40,20 @@ return function(gui,player,pet,folder,part,burst,R)
  title.Text="Станция 0  •  Поющие облака"
  title.Visible=false
  title.Parent=veil
- local hint=title:Clone()
- hint.Text="Для возврата выбери Радужку ещё раз"
- hint.Position=UDim2.fromScale(.1,.11)
- hint.Size=UDim2.fromScale(.8,.045)
+ local hint=Instance.new("TextButton")
+ hint.Name="LeaveClouds"
+ hint.Text="Вернуться"
+ hint.Font=Enum.Font.GothamBold
+ hint.TextSize=17
+ hint.TextColor3=C("251C50")
+ hint.BackgroundColor3=C("81FFE0")
+ hint.Position=UDim2.new(.5,-76,0,66)
+ hint.Size=UDim2.fromOffset(152,44)
+ hint.Visible=false
  hint.Parent=veil
+ Instance.new("UICorner").Parent=hint
+ hint.Activated:Connect(leaveIsland)
+ title.Position=UDim2.new(.06,0,0,119)
  local function ping(rate)
   local s=Instance.new("Sound")
   s.SoundId="rbxasset://sounds/electronicpingshort.wav"
@@ -74,25 +82,46 @@ return function(gui,player,pet,folder,part,burst,R)
  for i=1,56 do
   ribbons[i]=part(fx,"Спектр","Block",V(.1,.1,.1),R.spectrum[(i-1)%7+1],T(),true)
  end
+ -- The default first-person controller can leave the head and accessories locally hidden.
+ local visible={}
+ for _,item in ch:GetDescendants() do
+  if item:IsA("BasePart") or item:IsA("Decal") then table.insert(visible,item) end
+ end
+ local function reveal()
+  for _,item in visible do
+   if item.Parent and item.LocalTransparencyModifier~=0 then item.LocalTransparencyModifier=0 end
+  end
+ end
+ local function follow(current)
+  local avatar=player.Character
+  local human=avatar and avatar:FindFirstChildOfClass("Humanoid")
+  local anchor=avatar and avatar:FindFirstChild("HumanoidRootPart")
+  if not current or not human or not anchor then return end
+  current.CameraSubject=human
+  current.CameraType=Enum.CameraType.Custom
+  current.FieldOfView=oldFov
+  current.Focus=T(anchor.Position+V(0,1.5,0))
+  current.CFrame=CFrame.lookAt(anchor.Position+V(0,5,11),current.Focus.Position)
+ end
  local restored=false
  local function release()
   if restored then return end
   restored=true
   player.CameraMinZoomDistance=oldZoom
   camera.FieldOfView=oldFov
-  local current=workspace.CurrentCamera
-  local human=player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-  if current and human then
-   current.CameraSubject=human
-   current.CameraType=Enum.CameraType.Custom
-  end
+  follow(workspace.CurrentCamera)
+  reveal()
   pet.Parent=folder
   if rest and shoulder.Parent then shoulder.C0=rest end
   fx:Destroy()
   gui.Enabled=true
  end
+ local stopped=false
  local function stop()
+  if stopped then return end
+  stopped=true
   release()
+  follow(workspace.CurrentCamera)
   gui.Enabled=true
   pink:Destroy()
   overlay:Destroy()
@@ -115,7 +144,7 @@ return function(gui,player,pet,folder,part,burst,R)
     if math.abs(root.Position.X-R.islandX)>30 then return false end
     arrived=os.clock()
     hint.Visible=true
-    camera.CFrame=CFrame.lookAt(root.Position+V(0,6,12),root.Position+V(0,2,-6))
+    follow(workspace.CurrentCamera)
     ping(1.75)
    end
    gui.Enabled=false
@@ -141,6 +170,7 @@ return function(gui,player,pet,folder,part,burst,R)
   pet.Parent=nil
   -- Keep Roblox following the avatar even if a frame fails.
   player.CameraMinZoomDistance=math.max(oldZoom,5)
+  reveal()
   local t=math.max(0,workspace:GetServerTimeNow()-state)
   local lift=ease(t,.06,.75)
   local bite=ease(t,.68,.94)
@@ -215,16 +245,16 @@ return function(gui,player,pet,folder,part,burst,R)
   local eye=V(math.cos(angle)*distance,2.4+grow*2,math.sin(angle)*distance)
   eye=eye:Lerp(V(0,2.1,4),rush)
   local aim=V(0,1.2+grow,-.4-10*orbit)
-  camera.CFrame=CFrame.lookAt(base:PointToWorldSpace(eye),base:PointToWorldSpace(aim))*A(0,0,.065*math.sin(t*4)*bite)
+  camera.Focus=T(base:PointToWorldSpace(aim))
+  camera.CFrame=CFrame.lookAt(base:PointToWorldSpace(eye),camera.Focus.Position)*A(0,0,.065*math.sin(t*4)*bite)
   camera.FieldOfView=59+12*math.sin(grow*math.pi)+22*rush
   return true
  end
  local failed=false
  local function guardedStep(state,dt)
-  if failed then return false end
+  if failed or stopped then return false end
   if state>0 and workspace:GetServerTimeNow()-state>R.swallow+.5 then
-   release()
-   veil.BackgroundTransparency=1
+   stop()
    return false
   end
   local ok,result=pcall(step,state,dt)

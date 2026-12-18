@@ -287,6 +287,23 @@ stops[1].Board.Triggered.fire(p)
 assert(events.waitTrain and p.Phase=="Lobby")
 step(0,3,-75)
 candyTrip(1,false)
+tick(3)
+ch[R.candy]=tool
+tick(.1)
+action("leaveClouds")
+assert(root.Anchored and p.CandyTrip>0)
+h.Health=0
+tick(.1)
+assert(not root.Anchored and p.CandyTrip==0)
+h.Health=100
+p.CharacterAdded.fire(ch)
+tick(3)
+ch[R.candy]=tool
+tick(.1)
+tick(R.swallow)
+action("leaveClouds")
+assert(not root.Anchored and p.CandyTrip==0 and root.Position.Z==-R.start and h.WalkSpeed>0)
+print("Candy reset, re-entry and island return button OK")
 train(1)
 candyTrip(2,true)
 print("Candy, locked actions, island exit, fall, cooldown and both terminals OK")

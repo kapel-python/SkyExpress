@@ -203,6 +203,15 @@ end)
 local function attach(ch)
  local root=ch:WaitForChild("HumanoidRootPart",10)
  if not root or player.Character~=ch then return end
+ local human=ch:WaitForChild("Humanoid",10)
+ if player.Character~=ch then return end
+ local camera=workspace.CurrentCamera
+ if camera and human then
+  camera.CameraSubject=human
+  camera.CameraType=Enum.CameraType.Custom
+  camera.Focus=T(root.Position+V(0,1.5,0))
+  camera.CFrame=CFrame.lookAt(root.Position+V(0,5,11),camera.Focus.Position)
+ end
  trails={}
  resetMotion()
  for _,side in {-1,1} do
@@ -383,6 +392,11 @@ local function companion(root,h,dt,now,boosted,close)
 end
 local accumulated=0
 local phase
+-- Load outside the render callback so consecutive frames cannot start overlapping scenes.
+local makeScene=require(rep:WaitForChild("CandyScene"))
+local function leaveIsland()
+ if attr("CandyTrip")==-1 then net:FireServer("leaveClouds") end
+end
 local scene
 local interrupted=false
 local removal=player.CharacterRemoving:Connect(function()
@@ -396,12 +410,13 @@ local function animate(dt)
  local activeRoot,human=getRoot()
  if state~=0 and not interrupted and not scene and activeRoot and human and human.Health>0 then
   local ok,result=pcall(function()
-   return require(rep:WaitForChild("CandyScene"))(gui,player,pet,folder,part,burst,R)
+   return makeScene(gui,player,pet,folder,part,burst,R,leaveIsland)
   end)
   if ok then scene=result else interrupted=true warn("CandyScene",result) end
  end
  if scene then
-  if state==0 or not player.Character then
+  if state==0 or not activeRoot or not human or human.Health<=0 then
+   interrupted=state~=0
    scene.stop()
    scene=nil
    petPos=nil
@@ -441,11 +456,11 @@ local function animate(dt)
  scenery(root.Position,now,serverTime)
  pickups(root.Position,now,phase=="Running" or phase=="Countdown")
 end
-local anim=run.RenderStepped:Connect(animate)
+run:BindToRenderStep("ExpressFlight",Enum.RenderPriority.Camera.Value+3,animate)
 gui.Destroying:Connect(function()
  if scene then scene.stop() end
  removal:Disconnect()
- anim:Disconnect()
+ run:UnbindFromRenderStep("ExpressFlight")
  pet:Destroy()
  bag:Destroy()
  folder:Destroy()

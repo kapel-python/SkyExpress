@@ -10,11 +10,16 @@ local R=require("./Route")
 local remote={OnClientEvent=signal()}
 local rep={WaitForChild=function(_,key) return key=="Route" and R or remote end}
 local run={RenderStepped=signal()}
+function run:BindToRenderStep(name,priority,cb)
+ assert(name=="ExpressFlight" and priority>r.Enum.RenderPriority.Camera.Value+2)
+ self.RenderStepped.fire=cb
+end
+function run:UnbindFromRenderStep() self.RenderStepped.fire=nil end
 local V,T=r.Vector3.new,r.CFrame.new
 local root={Position=V(0,63,-R.start),Size=V(2,2,1),AssemblyLinearVelocity=V(0,0,0)}
 local h={FloorMaterial=r.Enum.Material.Plastic,MoveDirection=V(0,0,0),WalkSpeed=17,Health=100,HipHeight=2}
 local torso={CFrame=T(root.Position),Size=V(2,2,1)}
-local ch={HumanoidRootPart=root,UpperTorso=torso,
+local ch={Humanoid=h,HumanoidRootPart=root,UpperTorso=torso,
  WaitForChild=function(self,name)return self[name] end,FindFirstChild=function(self,name)return self[name] end,
  FindFirstChildOfClass=function()return h end}
 local events={}
@@ -60,6 +65,9 @@ local env={game={GetService=function(_,k)return services[k]end},task={spawn=func
  script={Parent=gui},require=function(m)return m end,workspace=workspace,Instance={new=obj},
  os={clock=function()return now end},TweenInfo={new=function()return {}end}}
 for _,k in {"Vector3","Color3","Enum","CFrame","NumberSequence","ColorSequence"} do env[k]=r[k] end
+local aurora=luau.load(fs.readFile("CandyScene.luau"),{environment=env})()
+local wait=rep.WaitForChild
+rep.WaitForChild=function(self,k) return k=="CandyScene" and aurora or wait(self,k) end
 luau.load(fs.readFile("Flight.luau"),{environment=env})()
 local function frame(dt)
  now+=dt
@@ -145,6 +153,17 @@ for _,o in objects do
  if o.Name=="Искра" and o.PrimaryPart and o.Parent then assert(o.pose.Position.X>1000) end
 end
 assert(countCoins(true)>0)
+local replacement=table.clone(ch)
+replacement.Humanoid={Health=100}
+replacement.HumanoidRootPart={Position=V(1080,63,75)}
+workspace.CurrentCamera.CameraType=r.Enum.CameraType.Scriptable
+p.CharacterRemoving.fire(ch)
+p.Character=replacement
+p.CharacterAdded.fire(replacement)
+assert(workspace.CurrentCamera.CameraSubject==replacement.Humanoid)
+assert(workspace.CurrentCamera.CameraType==r.Enum.CameraType.Custom)
+assert((workspace.CurrentCamera.CFrame.Position-replacement.HumanoidRootPart.Position).Magnitude<15)
+p.Character=ch
 gui.Destroying.fire()
 assert(not run.RenderStepped.fire and pet.dead and bag.dead)
 print("Flight: courier R6/R15, manual jump, landing, companion, scenery, fragile cargo, pooled pickups and restart OK")
@@ -155,12 +174,14 @@ services.Debris.AddItem=function()end
 local vector=r.Vector3.new
 local function instance(kind)
  local o=obj(kind)
- function o:Clone() return table.clone(self) end
+ if kind=="TextButton" then o.Activated=signal() end
  function o:Play() end
  return o
 end
 env.Instance.new=instance
-local aurora=luau.load(fs.readFile("CandyScene.luau"),{environment=env})()
+aurora=luau.load(fs.readFile("CandyScene.luau"),{environment=env})()
+local face={Parent=ch,LocalTransparencyModifier=1,IsA=function(_,kind)return kind=="Decal" end}
+function ch:GetDescendants() return {face} end
 local cf=r.CFrame
 local cam=workspace.CurrentCamera
 now=100
@@ -176,7 +197,7 @@ local beak={CFrame=cf.new(0,0,.8),Size=vector(.4,.2,.3),Name="Клюв"}
 local pet={Clone=function()
  return {PrimaryPart=body,GetChildren=function()return {body,wing,beak} end}
 end}
-local notes=0
+local notes,returns=0,0
 for _,width in {390,1600} do
  cam.ViewportSize=r.Vector2.new(width,840)
  cam.CameraType=r.Enum.CameraType.Custom
@@ -184,12 +205,18 @@ for _,width in {390,1600} do
  root.CFrame=cf.new(0,63,0)
  root.Position=root.CFrame.Position
  root.Parent=ch
- local scene=aurora(gui,p,pet,{},instance,function() notes+=1 end,R)
+ local scene=aurora(gui,p,pet,{},instance,function() notes+=1 end,R,function() returns+=1 end)
  for frame=0,139 do
   now=100+frame/30
   assert(scene.step(100,1/30))
   assert(cam.CameraType==r.Enum.CameraType.Custom and p.CameraMinZoomDistance>=5 and not gui.Enabled)
   assert(cam.CFrame.Position.Magnitude<200)
+  assert(face.LocalTransparencyModifier==0)
+  if frame>=65 and frame<=118 then
+   local pos=cam.CFrame:PointToObjectSpace(body.CFrame.Position)
+   local half=-pos.Z*math.tan(math.rad(cam.FieldOfView/2))
+   assert(math.abs(pos.X)<half*width/840 and math.abs(pos.Y)<half,"Pik offscreen "..frame)
+  end
   if frame==118 then
    assert(body.Size.X>15 and beak.Size.X>8)
    local at=cam.CFrame:PointToObjectSpace(body.CFrame.Position)
@@ -201,12 +228,20 @@ for _,width in {390,1600} do
  assert(not scene.step(-1,.03))
  scene.step(-1,.03)
  assert(not gui.Enabled and cam.CameraType==r.Enum.CameraType.Custom and cam.FieldOfView==70)
+ for i=#objects,1,-1 do
+  local button=objects[i]
+  if button.Name=="LeaveClouds" then
+   assert(button.Visible)
+   button.Activated.fire()
+   break
+  end
+ end
  scene.stop()
  assert(gui.Enabled)
 end
-assert(notes==2)
+assert(notes==2 and returns==2)
 now=102
-local interrupted=aurora(gui,p,pet,{},instance,function()end,R)
+local interrupted=aurora(gui,p,pet,{},instance,function()end,R,function()end)
 assert(interrupted.step(100,.03))
 p.Character=nil
 assert(not interrupted.step(100,.03))
@@ -214,9 +249,18 @@ interrupted.stop()
 assert(gui.Enabled and p.CameraMinZoomDistance==.5 and cam.FieldOfView==70 and pet.Parent)
 p.Character=ch
 root.Position=vector(0,63,0)
-local delayed=aurora(gui,p,pet,{},instance,function()end,R)
+local delayed=aurora(gui,p,pet,{},instance,function()end,R,function()end)
 assert(delayed.step(100,.03))
 assert(not delayed.step(-1,.03))
 assert(cam.CameraSubject==h and p.CameraMinZoomDistance==.5)
+root.Position=vector(R.islandX,63,12)
+delayed.step(-1,.03)
+assert((cam.CFrame.Position-root.Position).Magnitude<15 and cam.CameraSubject==h)
 delayed.stop()
+local stalled=aurora(gui,p,pet,{},instance,function()end,R,function()end)
+assert(stalled.step(100,.03))
+now=107
+assert(not stalled.step(100,.03))
+assert(gui.Enabled and cam.CameraSubject==h and p.CameraMinZoomDistance==.5)
+stalled.stop()
 print("Aurora camera, growth, beak, cleanup and musical keys OK")

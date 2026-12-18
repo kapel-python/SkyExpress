@@ -266,7 +266,12 @@ task.spawn(function()
 end)
 event.OnServerEvent:Connect(function(p,action)
  local s=sessions[p]
- if not s or not s.ready or s.trip or os.clock()<(s.next or 0) then return end
+ if not s or not s.ready then return end
+ if s.trip then
+  if s.trip==-1 and action=="leaveClouds" then move(p,s) end
+  return
+ end
+ if os.clock()<(s.next or 0) then return end
  s.next=os.clock()+.18
  if action=="start" and s.Phase=="Lobby" then
   local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid")
